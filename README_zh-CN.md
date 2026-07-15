@@ -1,5 +1,10 @@
 # 🐱 opencode-mascot
 
+> [!WARNING]
+> **本项目已停止维护。**
+> 最后稳定版本：`v1.1.0`（npm `@mingxy/opencode-mascot@1.1.0`）。
+> 不再提供任何更新、错误修复或支持。
+
 > OpenCode TUI 吉祥物插件框架 — 让你的终端活起来
 
 可自定义的 ASCII 吉祥物，在你的 OpenCode 终端里呼吸、走路、睡觉、被打飞、被炸碎，然后默默爬回来重新组装。
@@ -291,9 +296,9 @@ const myMascot: MascotPack = {
 
 ## 📄 License
 
-MIT © [mingxy](https://github.com/mengfanbo123)
+MIT © [mingxy](https://github.com/mangxy)
 
 ## 🔗 Links
 
-- [GitHub](https://github.com/mengfanbo123/opencode-mascot)
+- [GitHub](https://github.com/mangxy/opencode-mascot)
 - [npm](https://www.npmjs.com/package/@mingxy/opencode-mascot)

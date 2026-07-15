@@ -9,7 +9,7 @@ description: opencode-mascot 项目开发规范。在本项目中做任何修改
 
 - **包名**: `@mingxy/opencode-mascot`
 - **npm scope**: `@mingxy`（所有 opencode 插件统一前缀）
-- **仓库**: github.com/mengfanbo123/opencode-mascot
+- **仓库**: github.com/mangxy/opencode-mascot
 - **License**: MIT
 - **Author**: mingxy
 - **当前主角色**: 月儿 (yueer)，辅助角色: 包子 (baozi)

@@ -5,7 +5,7 @@
 ## 开发准备
 
 ```bash
-git clone https://github.com/mengfanbo123/opencode-mascot.git
+git clone https://github.com/mangxy/opencode-mascot.git
 cd opencode-mascot
 npm install
 ```

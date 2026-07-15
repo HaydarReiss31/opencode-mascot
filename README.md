@@ -1,5 +1,10 @@
 # 🐱 opencode-mascot
 
+> [!WARNING]
+> **This project is no longer maintained.**
+> Last stable version: `v1.1.0` (npm `@mingxy/opencode-mascot@1.1.0`).
+> No further updates, bug fixes, or support will be provided.
+
 > OpenCode TUI mascot plugin framework — bring your terminal to life
 
 Customizable ASCII mascots that breathe, walk, sleep, get launched across the screen, blown up by falling bombs, then quietly reassemble themselves.
@@ -289,10 +294,10 @@ All built-in animations (blink/breath/walk/jump/sleep/drag/color-flash/bomb/fall
 
 ## 📄 License
 
-MIT © [mingxy](https://github.com/mengfanbo123)
+MIT © [mingxy](https://github.com/mangxy)
 
 ## 🔗 Links
 
-- [GitHub](https://github.com/mengfanbo123/opencode-mascot)
+- [GitHub](https://github.com/mangxy/opencode-mascot)
 - [npm](https://www.npmjs.com/package/@mingxy/opencode-mascot)
 - [中文文档](./README_zh-CN.md)
