@@ -1,9 +1,11 @@
-# 🐱 opencode-mascot
+# 🐱 opencode-mascot (OpenCode v2 Fork)
+
+> [!NOTE]
+> This fork (`HaydarReiss31/opencode-mascot`) ports the archived upstream plugin to the **OpenCode v2 TUI plugin API** (`@opencode/plugin/tui`, `Plugin.define`, `context.ui.slot`, `context.keymap.layer`, `context.ui.toast.show`, and `session.execution.*` events) and disables upstream npm auto-update.
 
 > [!WARNING]
-> **This project is no longer maintained.**
-> Last stable version: `v1.1.0` (npm `@mingxy/opencode-mascot@1.1.0`).
-> No further updates, bug fixes, or support will be provided.
+> **Upstream project is no longer maintained.**
+> Last upstream stable version: `v1.1.0` (npm `@mingxy/opencode-mascot@1.1.0`).
 
 > OpenCode TUI mascot plugin framework — bring your terminal to life
 
@@ -195,17 +197,24 @@ Double-click the mascot to cycle through characters (yueer → baozi → cat →
 
 ---
 
-## 📦 Installation
+## 📦 Installation (OpenCode v2)
 
-Add to `~/.config/opencode/tui.json`:
+```bash
+opencode plugin add https://github.com/HaydarReiss31/opencode-mascot.git
+```
+
+Or add manually to `~/.config/opencode/cli.json`:
 
 ```json
 {
-  "plugin": ["@mingxy/opencode-mascot@latest"]
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "plugins": [
+    "https://github.com/HaydarReiss31/opencode-mascot.git"
+  ]
 }
 ```
 
-Restart opencode. The plugin auto-updates to the latest version.
+Restart opencode (or run `opencode reload`).
 
 ## 🛠️ Tech Stack
 

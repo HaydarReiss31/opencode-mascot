@@ -2,6 +2,7 @@
 
 import { createSignal, createEffect, onCleanup, Show } from "solid-js";
 import type { JSX } from "@opentui/solid";
+import type { Plugin } from "@opencode/plugin/tui";
 import type { MascotPack, MascotState } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
 import { onCelebrate, onVersion, onScatter, onPropShow } from "../core/celebration-bus";
@@ -12,12 +13,11 @@ import { mascotVisible, phaseMachineOn, globalCurrentName, setGlobalCurrentName,
 interface SidebarMascotProps {
   mascots: Record<string, MascotPack>;
   initialMascot?: string;
+  sessionID?: string;
   api: {
-    event: {
-      on(event: string, callback: (data: unknown) => void): () => void;
-    };
+    data: Plugin.Context["data"];
     renderer: {
-      clearSelection(): void;
+      clearSelection?: () => void;
     };
   };
 }
@@ -43,6 +43,8 @@ let singletonUnsubs: (() => void)[] = [];
 // toggle on dispose+recreate createRoot 时必须调用，否则新 SidebarMascot 复用旧 renderer
 // → 旧 renderer.element() 的 reactive 断裂 → native 节点孤儿 → 不显示
 export const resetSingletonRenderers = () => {
+  stopPhaseMachine();
+  stopBusyPacing();
   if (singletonRenderers) {
     for (const name in singletonRenderers) {
       try { singletonRenderers[name].destroy(); } catch {}
@@ -54,6 +56,39 @@ export const resetSingletonRenderers = () => {
   }
   singletonUnsubs = [];
   singletonListener = false;
+  lastBusySessionId = null;
+  mainSessionId = null;
+  childSessionIds.clear();
+  currentSessionStatus = "idle";
+  globalScattered = false;
+};
+
+export const switchMascot = (name?: string): string | null => {
+  if (!singletonRenderers) return null;
+  const allNames = Object.keys(singletonRenderers);
+  if (allNames.length === 0) return null;
+  if (name && singletonRenderers[name]) {
+    if (name !== globalCurrentName()) {
+      setGlobalCurrentName(name);
+      setGlobalUserOverride(true);
+      setForceSidebarRebuild(forceSidebarRebuild() + 1);
+    }
+    return name;
+  }
+  const cur = globalCurrentName();
+  const idx = allNames.indexOf(cur);
+  const next = allNames[(idx + 1) % allNames.length];
+  setGlobalCurrentName(next);
+  setGlobalUserOverride(true);
+  setForceSidebarRebuild(forceSidebarRebuild() + 1);
+  return next;
+};
+
+export const toggleMascotWalk = (): boolean => {
+  const r = singletonRenderers?.[globalCurrentName()];
+  if (!r) return false;
+  r.toggleWalk();
+  return true;
 };
 const [globalUserOverride, setGlobalUserOverride] = createSignal(false);
 const [globalPosX, setGlobalPosX] = createSignal(20);
@@ -830,21 +865,25 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
     }, 16);
   };
 
+  createEffect(() => {
+    if (props.sessionID) {
+      mainSessionId = props.sessionID;
+    }
+  });
+
   if (!singletonListener) {
     singletonListener = true;
 
-    const handleSessionStatus = (data: unknown) => {
-      const payload = data as { type?: string; properties?: { sessionID?: string; status?: { type?: string } } } | null;
-      const statusType = payload?.properties?.status?.type;
-      log("DEBUG", `session.status: statusType=${statusType}`);
+    const handleSessionStatus = (sessionId: string | null, statusType: "busy" | "retry" | "idle") => {
+      log("DEBUG", `session.status: sessionId=${sessionId} statusType=${statusType}`);
+      const r = singletonRenderers?.[globalCurrentName()];
+      if (!r) return;
       if (statusType === "busy" || statusType === "retry") {
         currentSessionStatus = "busy";
-        renderers[globalCurrentName()].setState("busy");
-        const sessionId = payload?.properties?.sessionID ?? null;
+        r.setState("busy");
         if (sessionId !== lastBusySessionId) {
           lastBusySessionId = sessionId;
           stopPhaseMachine();
-          const r = renderers[globalCurrentName()];
           r.setProp(null);
           r.setSecondaryProp(null);
           r.setCharacterHidden(false);
@@ -858,7 +897,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         }
       } else {
         currentSessionStatus = "idle";
-        renderers[globalCurrentName()].setState("idle");
+        r.setState("idle");
         stopBusyPacing();
         stopPhaseMachine();
         lastBusySessionId = null;
@@ -870,16 +909,13 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
           }
         }
         setGlobalOnMachine(false);
-        renderers[globalCurrentName()].setSecondaryProp(null);
-        renderers[globalCurrentName()].setProp(null);
-        renderers[globalCurrentName()].setCharacterHidden(false);
+        singletonRenderers?.[globalCurrentName()]?.setSecondaryProp(null);
+        singletonRenderers?.[globalCurrentName()]?.setProp(null);
+        singletonRenderers?.[globalCurrentName()]?.setCharacterHidden(false);
       }
     };
 
-    singletonUnsubs.push(props.api.event.on("session.status", (data: unknown) => {
-      const payload = data as { type?: string; properties?: { sessionID?: string; status?: { type?: string } } } | null;
-      const sessionId = payload?.properties?.sessionID ?? null;
-      const statusType = payload?.properties?.status?.type;
+    const handleSessionLifecycle = (sessionId: string | null, statusType: "busy" | "retry" | "idle", celebrate = false) => {
       if (mainSessionId === null && sessionId !== null) {
         mainSessionId = sessionId;
       }
@@ -895,13 +931,18 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         return;
       }
       setSubagentActive(false);
-      handleSessionStatus(data);
-    }));
+      handleSessionStatus(sessionId, statusType);
+      if (celebrate) {
+        singletonRenderers?.[globalCurrentName()]?.setState("happy");
+        setTimeout(() => {
+          singletonRenderers?.[globalCurrentName()]?.setState("idle");
+        }, 3000);
+      }
+    };
 
-    singletonUnsubs.push(props.api.event.on("session.created", (data: unknown) => {
-      const payload = data as { type?: string; properties?: { sessionID?: string; info?: { parentID?: string } } } | null;
-      const sessionId = payload?.properties?.sessionID ?? null;
-      const parentID = payload?.properties?.info?.parentID ?? null;
+    singletonUnsubs.push(props.api.data.on("session.created", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      const parentID = event.data.parentID ?? null;
       if (sessionId && parentID) {
         childSessionIds.add(sessionId);
         log("DEBUG", `child session detected: ${sessionId} parent=${parentID}`);
@@ -910,58 +951,49 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       }
     }));
 
-    singletonUnsubs.push(props.api.event.on("session.deleted", (data: unknown) => {
-      const payload = data as { type?: string; properties?: { sessionID?: string } } | null;
-      const sessionId = payload?.properties?.sessionID ?? null;
+    singletonUnsubs.push(props.api.data.on("session.deleted", (event) => {
+      const sessionId = event.data.sessionID ?? null;
       if (sessionId) {
         childSessionIds.delete(sessionId);
       }
     }));
 
-    singletonUnsubs.push(props.api.event.on("session.idle", () => {
-      renderers[globalCurrentName()].setState("happy");
-      setTimeout(() => {
-        renderers[globalCurrentName()].setState("idle");
-      }, 3000);
+    singletonUnsubs.push(props.api.data.on("session.execution.started", (event) => {
+      handleSessionLifecycle(event.data.sessionID ?? null, "busy");
     }));
 
-    singletonUnsubs.push(props.api.event.on("mascot.switch", (data: unknown) => {
-      const target = data as { name?: string } | null;
-      if (target?.name) {
-        const name = target.name;
-        if (singletonRenderers && singletonRenderers[name] && name !== globalCurrentName()) {
-          setGlobalCurrentName(name);
-          setGlobalUserOverride(true);
-        }
-      } else {
-        const cur = globalCurrentName();
-        const allNames = Object.keys(singletonRenderers ?? {});
-        const idx = allNames.indexOf(cur);
-        setGlobalCurrentName(allNames[(idx + 1) % allNames.length]);
-        setGlobalUserOverride(true);
-      }
+    singletonUnsubs.push(props.api.data.on("session.retry.scheduled", (event) => {
+      handleSessionLifecycle(event.data.sessionID ?? null, "retry");
     }));
 
-    singletonUnsubs.push(props.api.event.on("mascot.toggleWalk", () => {
-      renderers[globalCurrentName()].toggleWalk();
+    singletonUnsubs.push(props.api.data.on("session.execution.succeeded", (event) => {
+      handleSessionLifecycle(event.data.sessionID ?? null, "idle", true);
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.execution.failed", (event) => {
+      handleSessionLifecycle(event.data.sessionID ?? null, "idle", false);
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.execution.interrupted", (event) => {
+      handleSessionLifecycle(event.data.sessionID ?? null, "idle", false);
     }));
 
     singletonUnsubs.push(onCelebrate((newVersion) => {
       setGlobalZBoost(true);
-      renderers[globalCurrentName()].celebrateUpdate(newVersion);
+      singletonRenderers?.[globalCurrentName()]?.celebrateUpdate(newVersion);
       setTimeout(() => setGlobalZBoost(false), 2000);
     }));
 
     singletonUnsubs.push(onVersion((version) => {
       setGlobalZBoost(true);
-      renderers[globalCurrentName()].showVersion(version);
+      singletonRenderers?.[globalCurrentName()]?.showVersion(version);
       setTimeout(() => setGlobalZBoost(false), 3500);
     }));
 
     singletonUnsubs.push(onScatter(() => {
       if (globalScattered) return;
       globalScattered = true;
-      renderers[globalCurrentName()].scatterIn();
+      singletonRenderers?.[globalCurrentName()]?.scatterIn();
     }));
 
     singletonUnsubs.push(onPropShow(() => {
@@ -996,7 +1028,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       dragAnchorY = posY();
       isDragging = true;
       renderers[currentName()].setDragging(true);
-      props.api.renderer.clearSelection();
+      props.api.renderer?.clearSelection?.();
     }
   };
   const handleMouseDrag = (e: any) => {

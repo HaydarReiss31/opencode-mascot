@@ -1,7 +1,7 @@
 {
   "name": "@mingxy/opencode-mascot",
-  "version": "1.1.11",
-  "description": "OpenCode TUI mascot plugin framework - customizable ASCII mascots for your terminal",
+  "version": "2.0.0",
+  "description": "OpenCode v2 TUI mascot plugin framework - customizable ASCII mascots for your terminal",
   "author": "mingxy",
   "license": "MIT",
   "type": "module",
@@ -15,15 +15,13 @@
     "tui.tsx",
     "src/"
   ],
-  "oc-plugin": [
-    "tui"
-  ],
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@opencode-ai/plugin": ">=0.1.0",
-    "@opentui/solid": ">=0.0.1"
+    "@opencode/plugin": ">=2.0.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
   },
   "devDependencies": {
     "@types/node": "^25.9.3",
@@ -31,6 +29,7 @@
   },
   "keywords": [
     "opencode",
+    "opencode-v2",
     "tui",
     "mascot",
     "plugin",
@@ -38,6 +37,6 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/mangxy/opencode-mascot"
+    "url": "https://github.com/HaydarReiss31/opencode-mascot"
   }
 }

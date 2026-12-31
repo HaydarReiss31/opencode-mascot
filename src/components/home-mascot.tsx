@@ -11,15 +11,19 @@ interface HomeMascotProps {
   mascots: Record<string, MascotPack>;
   api: {
     renderer: {
-      clearSelection(): void;
+      clearSelection?: () => void;
     };
   };
 }
 
 let homeSingletonRenderers: Record<string, ReturnType<typeof createAnimatedRenderer>> | null = null;
 let homeStartupTriggered = false;
+let homeListenersBound = false;
+let homeUnsubs: (() => void)[] = [];
 const [homeCurX, setHomeCurX] = createSignal(0);
 const [homeCurY, setHomeCurY] = createSignal(7);
+const [homeZBoost, setHomeZBoost] = createSignal(false);
+const [homeCurrentName, setHomeCurrentName] = createSignal<string>("");
 
 let homeSavedX = 0;
 let homeSavedY = 7;
@@ -33,6 +37,20 @@ export const showHomeMascotPosition = () => {
   setHomeCurX(homeSavedX);
   setHomeCurY(homeSavedY);
 };
+export const resetHomeMascot = () => {
+  if (homeSingletonRenderers) {
+    for (const name in homeSingletonRenderers) {
+      try { homeSingletonRenderers[name].destroy(); } catch {}
+    }
+    homeSingletonRenderers = null;
+  }
+  for (const unsub of homeUnsubs) {
+    try { unsub(); } catch {}
+  }
+  homeUnsubs = [];
+  homeListenersBound = false;
+  homeStartupTriggered = false;
+};
 
 export function HomeMascot(props: HomeMascotProps): JSX.Element {
   const names = Object.keys(props.mascots);
@@ -40,8 +58,13 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
 
   const cw = (typeof process !== "undefined" && process.stdout?.columns) || 80;
 
-  const [currentName, setCurrentName] = createSignal(initialName);
-  const [zBoost, setZBoost] = createSignal(false);
+  if (!homeCurrentName()) {
+    setHomeCurrentName(initialName);
+  }
+  const currentName = homeCurrentName;
+  const setCurrentName = setHomeCurrentName;
+  const zBoost = homeZBoost;
+  const setZBoost = setHomeZBoost;
   const curX = homeCurX;
   const setCurX = setHomeCurX;
   const curY = homeCurY;
@@ -70,20 +93,23 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
     setCurrentName(names[(idx + 1) % names.length]);
   };
 
-  onCelebrate((newVersion) => {
-    setZBoost(true);
-    renderers[currentName()].celebrateUpdate(newVersion);
-    setTimeout(() => setZBoost(false), 2000);
-  });
+  if (!homeListenersBound) {
+    homeListenersBound = true;
+    homeUnsubs.push(onCelebrate((newVersion) => {
+      setZBoost(true);
+      homeSingletonRenderers?.[currentName()]?.celebrateUpdate(newVersion);
+      setTimeout(() => setZBoost(false), 2000);
+    }));
 
-  onVersion((version) => {
-    setZBoost(true);
-    renderers[currentName()].showVersion(version);
-    setTimeout(() => setZBoost(false), 3500);
-  });
+    homeUnsubs.push(onVersion((version) => {
+      setZBoost(true);
+      homeSingletonRenderers?.[currentName()]?.showVersion(version);
+      setTimeout(() => setZBoost(false), 3500);
+    }));
 
-  onScatter(() => {
-  });
+    homeUnsubs.push(onScatter(() => {
+    }));
+  }
 
   if (!homeStartupTriggered) {
     homeStartupTriggered = true;
@@ -162,7 +188,7 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
       dragAnchorY = curY();
       isDragging = true;
       renderers[currentName()].setDragging(true);
-      props.api.renderer.clearSelection();
+      props.api.renderer?.clearSelection?.();
     }
   };
   const handleMouseDrag = (e: any) => {
