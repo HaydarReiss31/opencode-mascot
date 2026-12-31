@@ -87,7 +87,7 @@ Each character includes **5 expression frames**: default / blink / happy / think
 
 | # | Action | Effect |
 |---|--------|--------|
-| 1 | **Alt + drag** | Freely move the mascot anywhere |
+| 1 | **Right-click + drag** | Freely move the mascot anywhere |
 | 2 | **Double-click** | Cycle through characters (within 300ms) |
 | 3 | **Drag color flash** | Body flashes through 8 highlight colors at 100ms, locks on release |
 | 4 | **Drag alien text** | Pink "let go of me" alien text appears above head while dragging |

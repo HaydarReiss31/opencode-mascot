@@ -1013,33 +1013,43 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
   };
 
   const handleMouseDown = (e: any) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    props.api.renderer?.clearSelection?.();
     if (hideSide) { returnToView(); return; }
-    const now = Date.now();
-    if (now - lastClickTime < 300) {
-      switchToNext();
-      lastClickTime = 0;
-      return;
-    }
-    lastClickTime = now;
-    if (e.modifiers?.alt) {
+    if (e?.button === 2) {
       dragStartX = e.x;
       dragStartY = e.y;
       dragAnchorX = posX();
       dragAnchorY = posY();
       isDragging = true;
       renderers[currentName()].setDragging(true);
-      props.api.renderer?.clearSelection?.();
+      return;
+    }
+    if (e?.button === 0 || e?.button === undefined) {
+      const now = Date.now();
+      if (now - lastClickTime < 300) {
+        switchToNext();
+        lastClickTime = 0;
+        return;
+      }
+      lastClickTime = now;
     }
   };
   const handleMouseDrag = (e: any) => {
-    if (e.modifiers?.alt && isDragging) {
+    if (isDragging) {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
       setPosX(clampX(dragAnchorX + (e.x - dragStartX)));
       setPosY(clampY(dragAnchorY + (e.y - dragStartY)));
       globalLastUserY = posY();
       globalLastUserX = posX();
     }
   };
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: any) => {
+    if (!isDragging) return;
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
     isDragging = false;
     renderers[currentName()].setDragging(false);
     checkEdge();
@@ -1051,7 +1061,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         {globalRopeVisible() ? (
           <box position="absolute" left={posX() + propOffset() + 4} top={0} zIndex={40} flexDirection="column" width={3}>
             {Array.from({ length: Math.max(0, posY() - 4) }, (_, i) => (
-              <text fg="#FFD700">{i % 2 === 0 ? "├─┤" : "│ │"}</text>
+              <text selectable={false} fg="#FFD700">{i % 2 === 0 ? "├─┤" : "│ │"}</text>
             ))}
           </box>
         ) : null}
@@ -1076,13 +1086,13 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         const powerLineFg = props.mascots[currentName()]?.colors?.defaultFg || "#888888";
         return (
           <box position="absolute" left={posX() + propOffset() + 10} top={posY() + 4} zIndex={49}>
-            <text fg={powerLineFg}>{"━".repeat(80)}</text>
+            <text selectable={false} fg={powerLineFg}>{"━".repeat(80)}</text>
           </box>
         );
       })() : null}
       {globalSparkVisible() ? (
         <box position="absolute" left={posX() + propOffset() + 10} top={posY() + 3} zIndex={51}>
-          <text fg="#FFFF00">⚡💥⚡</text>
+          <text selectable={false} fg="#FFFF00">⚡💥⚡</text>
         </box>
       ) : null}
       {renderers[currentName()]?.secondaryPropElement() ? (
@@ -1114,7 +1124,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
             onMouseDragEnd={handleMouseUp}
           >
             {lines.map((line: string) => (
-              <text fg={fg}>{line}</text>
+              <text selectable={false} fg={fg}>{line}</text>
             ))}
           </box>
         );
@@ -1129,7 +1139,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
             top={posY() - 6}
             zIndex={globalZBoost() ? 9999 : 60}
           >
-            <text fg={globalVibeColor()}>{`ᵛⁱᵇᵉ ᶜᵒᵈⁱⁿᵍ ${dots}${pad}`}</text>
+            <text selectable={false} fg={globalVibeColor()}>{`ᵛⁱᵇᵉ ᶜᵒᵈⁱⁿᵍ ${dots}${pad}`}</text>
           </box>
         );
       })() : null}

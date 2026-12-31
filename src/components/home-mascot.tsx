@@ -174,30 +174,42 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
   };
 
   const handleMouseDown = (e: any) => {
-    const now = Date.now();
-    if (now - lastClickTime < 300) {
-      switchToNext();
-      lastClickTime = 0;
-      return;
-    }
-    lastClickTime = now;
-    if (e.modifiers?.alt) {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    props.api.renderer?.clearSelection?.();
+    if (e?.button === 2) {
       dragStartX = e.x;
       dragStartY = e.y;
       dragAnchorX = curX();
       dragAnchorY = curY();
       isDragging = true;
       renderers[currentName()].setDragging(true);
-      props.api.renderer?.clearSelection?.();
+      return;
+    }
+    if (e?.button === 0 || e?.button === undefined) {
+      const now = Date.now();
+      if (now - lastClickTime < 300) {
+        switchToNext();
+        lastClickTime = 0;
+        return;
+      }
+      lastClickTime = now;
     }
   };
   const handleMouseDrag = (e: any) => {
-    if (e.modifiers?.alt && isDragging) {
+    if (isDragging) {
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
       setCurX(dragAnchorX + (e.x - dragStartX));
       setCurY(dragAnchorY + (e.y - dragStartY));
     }
   };
-  const handleMouseUp = () => { stopDrag(); };
+  const handleMouseUp = (e: any) => {
+    if (!isDragging) return;
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    stopDrag();
+  };
 
   return (
     <>

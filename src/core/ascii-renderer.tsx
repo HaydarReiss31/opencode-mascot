@@ -565,19 +565,19 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
     return (
       <box flexDirection="column" alignItems="flex-start" left={left} top={top}>
-        {cel ? <box position="absolute" top={-1} left={0}><text fg={flashColor() ?? fg}>{cel.text}</text></box> : null}
-        {dm ? <box position="absolute" top={-1} left={0}><text fg="#FF4081">{dm}</text></box> : null}
-        {zzz() ? <box position="absolute" top={-1} left={0}><text fg={flashColor() ?? fg}>{zzz()}</text></box> : null}
-        {versionMsg() ? <box position="absolute" top={-1} left={0}><text fg={flashColor() ?? fg}>{versionMsg()}</text></box> : null}
+        {cel ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={flashColor() ?? fg}>{cel.text}</text></box> : null}
+        {dm ? <box position="absolute" top={-1} left={0}><text selectable={false} fg="#FF4081">{dm}</text></box> : null}
+        {zzz() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={flashColor() ?? fg}>{zzz()}</text></box> : null}
+        {versionMsg() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={flashColor() ?? fg}>{versionMsg()}</text></box> : null}
         {bomb() ? (
           <box position="absolute" top={-2} left={3}>
-            <text fg="#FF4444">{bomb()!.fuse}↘</text>
-            <text fg="#FF6666">{"  ◉"}</text>
-            {bomb()!.count ? <text fg="#FFAA00">{bomb()!.count}</text> : null}
+            <text selectable={false} fg="#FF4444">{bomb()!.fuse}↘</text>
+            <text selectable={false} fg="#FF6666">{"  ◉"}</text>
+            {bomb()!.count ? <text selectable={false} fg="#FFAA00">{bomb()!.count}</text> : null}
           </box>
         ) : null}
         {lines.map((line: string, i: number) => (
-          <text fg={flashColor() ?? fg} left={sc?.[i]?.dx ?? 0} top={sc?.[i]?.dy ?? 0}>{line}</text>
+          <text selectable={false} fg={flashColor() ?? fg} left={sc?.[i]?.dx ?? 0} top={sc?.[i]?.dy ?? 0}>{line}</text>
         ))}
       </box>
     );
@@ -598,7 +598,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     return (
       <box flexDirection="column" alignItems="flex-start">
         {propLines.map((line: string) => (
-          <text fg={fg}>{line}</text>
+          <text selectable={false} fg={fg}>{line}</text>
         ))}
       </box>
     );
@@ -619,7 +619,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     return (
       <box flexDirection="column" alignItems="flex-start">
         {propLines.map((line: string) => (
-          <text fg={fg}>{line}</text>
+          <text selectable={false} fg={fg}>{line}</text>
         ))}
       </box>
     );
