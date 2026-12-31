@@ -11,10 +11,10 @@ const THINKING_FACES = ["o_o", "O_O", ">_o", "o_<", "⊙_⊙", "◑_◑"];
 // Neck lines per state — injected as a random-event animation.
 // Frames no longer carry the neck row; it is spliced in here when neckExtended.
 const NECK_LINES: Record<string, string> = {
-  default: "  > ^ <   ",
-  happy: "  > ω <   ",
-  thinking: "  > ? <   ",
-  sleeping: "  > z <   ",
+  default: "   > ^ <    ",
+  happy: "   > ω <    ",
+  thinking: "   > ? <    ",
+  sleeping: "   > z <    ",
 };
 
 const catEffects: MascotPack["effects"] = {
@@ -108,10 +108,11 @@ const catEffects: MascotPack["effects"] = {
     const kneadAlt = get("kneadAlt") as boolean;
 
     if (dragging) {
-      result[0] = "  /╲╱╲\\   ";
-      result[1] = " ( >.< )  ";
-      result[2] = " /|   |\\  ";
-      result[3] = "(_|   |_) ";
+      result[0] = "   /╲╱╲\\    ";
+      result[1] = " =( >.< )=  ";
+      result[2] = "  ╭─═●═─╮   ";
+      result[3] = "  /|   |\\   ";
+      result[4] = " (_|   |_)~ ";
       return result;
     }
 
@@ -123,10 +124,8 @@ const catEffects: MascotPack["effects"] = {
       result[0] = result[0].replace("/\\_/\\", "/╲_/\\");
     }
 
-    if (tailAlt) {
-      result[3] = "(_|   |~) ";
-    } else {
-      result[3] = "(_|   |_) ";
+    if (state !== "sleeping" && result[4] !== undefined) {
+      result[4] = tailAlt ? " (_|   |_)╯ " : " (_|   |_)~ ";
     }
 
     if (pupilWide) {
@@ -139,7 +138,7 @@ const catEffects: MascotPack["effects"] = {
     if (state === "idle") {
       const armLine = result.findIndex((l) => l.includes("/|   |\\"));
       if (armLine >= 0) {
-        result[armLine] = kneadAlt ? " /||  |\\  " : " /|  ||\\  ";
+        result[armLine] = kneadAlt ? "  /||  |\\   " : "  /|  ||\\   ";
       }
     }
 
@@ -176,7 +175,20 @@ export const catPack: MascotPack = {
   frames,
 
   colors: {
-    defaultFg: "#FFA500",
+    defaultFg: "#FFB347",
+    accents: {
+      "●": "#FFD700",
+      "═": "#FF758F",
+      "♡": "#FF85B3",
+      "=": "#FFD1DC",
+      "o": "#80ED99",
+      "O": "#80ED99",
+      "@": "#57CC99",
+      "ω": "#FFE5B4",
+      "~": "#FFC880",
+      "!": "#FF6B6B",
+      "?": "#72EFDD",
+    },
   },
 
   animations: {

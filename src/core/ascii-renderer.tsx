@@ -576,9 +576,35 @@ export function createAnimatedRenderer(pack: MascotPack): {
             {bomb()!.count ? <text selectable={false} fg="#FFAA00">{bomb()!.count}</text> : null}
           </box>
         ) : null}
-        {lines.map((line: string, i: number) => (
-          <text selectable={false} fg={flashColor() ?? fg} left={sc?.[i]?.dx ?? 0} top={sc?.[i]?.dy ?? 0}>{line}</text>
-        ))}
+        {lines.map((line: string, i: number) => {
+          const baseColor = flashColor() ?? fg;
+          const accents = !flashColor() ? pack.colors?.accents : undefined;
+          const dx = sc?.[i]?.dx ?? 0;
+          const dy = sc?.[i]?.dy ?? 0;
+          if (!accents) {
+            return <text selectable={false} fg={baseColor} left={dx} top={dy}>{line}</text>;
+          }
+          const segments: Array<{ text: string; color: string | undefined }> = [];
+          for (const ch of line) {
+            const color = accents[ch] ?? baseColor;
+            const prev = segments[segments.length - 1];
+            if (prev && prev.color === color) {
+              prev.text += ch;
+            } else {
+              segments.push({ text: ch, color });
+            }
+          }
+          if (segments.length <= 1) {
+            return <text selectable={false} fg={segments[0]?.color ?? baseColor} left={dx} top={dy}>{line}</text>;
+          }
+          return (
+            <box flexDirection="row" left={dx} top={dy}>
+              {segments.map((seg) => (
+                <text selectable={false} fg={seg.color}>{seg.text}</text>
+              ))}
+            </box>
+          );
+        })}
       </box>
     );
   };

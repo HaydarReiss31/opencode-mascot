@@ -2,10 +2,10 @@ import type { MascotPack } from "../../core/types";
 import { frames } from "./frames";
 
 const STEAM_PATTERNS = [
-  "  ~∘◦~   ",
-  "  ~◦∘~   ",
-  "   ∘◦~   ",
-  "   ◦∘~   ",
+  "   ~∘◦~   ",
+  "   ~◦∘~   ",
+  "    ∘◦~   ",
+  "    ◦∘~   ",
 ];
 
 const BUBBLE_TEXTS = [
@@ -73,7 +73,23 @@ export const baoziPack: MascotPack = {
   frames,
 
   colors: {
-    defaultFg: "#D4885A",
+    defaultFg: "#FFD6A5",
+    accents: {
+      "~": "#E0E7FF",
+      "∘": "#F0F4FF",
+      "◦": "#D8E2FF",
+      "·": "#CBD5E1",
+      "❀": "#FF8FAB",
+      "♡": "#FF85B3",
+      "╭": "#F4A261",
+      "╮": "#F4A261",
+      "╰": "#F4A261",
+      "╯": "#F4A261",
+      "─": "#F4A261",
+      "═": "#B07D4F",
+      "╪": "#D4A373",
+      "!": "#FF6B6B",
+    },
   },
 
   animations: {

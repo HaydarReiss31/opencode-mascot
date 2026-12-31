@@ -106,48 +106,54 @@ const yueerEffects: MascotPack["effects"] = {
       if (faceLine >= 0) {
         result[faceLine] = result[faceLine].replace(/\(.*?\)/, "( °□° )");
       }
-      const armLine = result.findIndex(l => l.includes("┃███┃"));
+      const armLine = result.findIndex(l => l.includes("█◆█") || l.includes("┃███┃"));
       if (armLine >= 0) {
-        const left = flapAlt ? "╱" : "╲";
-        const right = flapAlt ? "╲" : "╱";
-        result[armLine] = result[armLine].replace("┃███┃", `${left}███${right}`);
+        const left = flapAlt ? "╲" : "╱";
+        const right = flapAlt ? "╱" : "╲";
+        result[armLine] = result[armLine]
+          .replace(/[╱╲┃]█◆█[╱╲┃]/, `${left}█◆█${right}`)
+          .replace("┃███┃", `${left}███${right}`);
       }
       return result;
     }
 
     if (jumpOffset !== 0) {
-      const armLine = result.findIndex(l => l.includes("┃███┃"));
+      const armLine = result.findIndex(l => l.includes("█◆█") || l.includes("┃███┃"));
       if (armLine >= 0) {
-        const left = flapAlt ? "╱" : "╲";
-        const right = flapAlt ? "╲" : "╱";
-        result[armLine] = result[armLine].replace("┃███┃", `${left}███${right}`);
+        const left = flapAlt ? "╲" : "╱";
+        const right = flapAlt ? "╱" : "╲";
+        result[armLine] = result[armLine]
+          .replace(/[╱╲┃]█◆█[╱╲┃]/, `${left}█◆█${right}`)
+          .replace("┃███┃", `${left}███${right}`);
       }
     }
 
     if (!breathPhase) {
-      result = result.map((l) => (l.includes("~") ? l.replace(/~/g, "-") : l));
+      result = result.map((l) => (l.includes("~(") || l.includes(")~") ? l.replace(/~/g, "-") : l));
     }
 
     if (ahogeAlt) {
-      result = result.map((l) => (l.includes("☆") ? l.replace("☆", "★") : l));
+      result = result.map((l) =>
+        l.replace(/☆/g, "★").replace(/✧/g, "✦")
+      );
     }
 
     if (frameName === "happy") {
       const faceIdx = result.findIndex((l) => l.includes("^ω^"));
       if (faceIdx >= 0) {
-        result[faceIdx] = waveSide ? "╲( ^ω^ )╱ " : " ~( ^ω^ )~";
+        result[faceIdx] = waveSide ? " ╲( ^ω^ )╱  " : " ~( ^ω^ )~  ";
       }
       const ahogeIdx = result.findIndex((l) => l.includes("☆") || l.includes("★"));
       if (ahogeIdx >= 0) {
         const mark = result[ahogeIdx].includes("★") ? "★" : "☆";
-        result[ahogeIdx] = waveSide ? "   " + mark : "    " + mark;
+        result[ahogeIdx] = waveSide ? `   ${mark}    ♡   ` : `    ${mark}   ♡   `;
       }
     }
 
     if (stompActive) {
       const legIdx = result.length - 1;
       if (legIdx >= 0) {
-        result[legIdx] = stompAlt ? "    ║ ║   " : "    ║ _   ";
+        result[legIdx] = stompAlt ? "    ║ ║     " : "    ║ _     ";
       }
     }
 
@@ -188,7 +194,22 @@ export const yueerPack: MascotPack = {
   frames,
 
   colors: {
-    defaultFg: "#8B7EB8",
+    defaultFg: "#C2B5F5",
+    accents: {
+      "☆": "#FFD166",
+      "★": "#FFE066",
+      "✧": "#FFD166",
+      "✦": "#FFF3B0",
+      "♡": "#FF85B3",
+      "◆": "#72EFDD",
+      "█": "#8A74D6",
+      "░": "#9E8CE6",
+      "~": "#E0AAFF",
+      "║": "#E2DCFF",
+      "!": "#FF6B6B",
+      "?": "#72EFDD",
+      "·": "#A89FE0",
+    },
   },
 
   animations: {
