@@ -9,7 +9,7 @@
 
 > OpenCode TUI mascot plugin framework — bring your terminal to life
 
-Customizable ASCII mascots that breathe, walk, sleep, get launched across the screen, blown up by falling bombs, then quietly reassemble themselves.
+Customizable Unicode mascots that breathe, walk, sleep, get launched across the screen, blown up by falling bombs, then quietly reassemble themselves.
 
 [English](./README.md) | [简体中文](./README_zh-CN.md)
 
@@ -29,9 +29,9 @@ Customizable ASCII mascots that breathe, walk, sleep, get launched across the sc
 
 | Character | Description | Color |
 |-----------|-------------|-------|
-| **yueer** | Purple-haired girl with an ahoge, tsundere style, default mascot | `#8B7EB8` lavender |
-| **baozi** | A steaming hot bun, warm and cozy | `#D4885A` warm orange |
-| **cat** | Orange tabby cat — purring, kneading, tail-swishing | `#FFA500` orange |
+| **yueer** | Purple-haired girl with an ahoge, tsundere style, default mascot | `#C2B5F5` lavender |
+| **baozi** | A steaming hot bun, warm and cozy | `#E8D5B7` warm beige |
+| **cat** | Orange tabby cat — purring, kneading, tail-swishing | `#E5B567` orange |
 
 Each character includes **5 expression frames**: default / blink / happy / thinking / sleeping
 

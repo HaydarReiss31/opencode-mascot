@@ -116,11 +116,9 @@ export interface MascotPack {
     sleeping?: string[];
   };
 
-  /** Optional color palette for the mascot text */
+  /** Optional color for the mascot text */
   colors?: {
     defaultFg?: string;
-    /** Optional per-character color overrides for multi-color ASCII sprites */
-    accents?: Record<string, string>;
   };
 
   animations?: AnimationConfig;

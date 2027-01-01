@@ -2,10 +2,10 @@ import type { MascotPack } from "../../core/types";
 import { frames } from "./frames";
 
 const STEAM_PATTERNS = [
-  "   ~∘◦~   ",
-  "   ~◦∘~   ",
-  "    ∘◦~   ",
-  "    ◦∘~   ",
+  "   ∘ ◦ ∘   ",
+  "   ◦ ∘ ◦   ",
+  "    ∘ ◦    ",
+  "    ◦ ∘    ",
 ];
 
 const BUBBLE_TEXTS = [
@@ -41,14 +41,15 @@ const baoziEffects: MascotPack["effects"] = {
     const steamPhase = ctx.get("steamPhase") as number;
 
     if (ctx.dragging) {
-      const faceIdx = lines.findIndex(l => /\(.*\)/.test(l));
+      const faceIdx = lines.findIndex((l) => l.includes("▐") && l.includes("▌") && !l.includes("═"));
       if (faceIdx >= 0) {
-        lines[faceIdx] = lines[faceIdx].replace(/\(.*?\)/, "( °□° )");
+        lines[faceIdx] = " ▐ ° □ ° ▌ ";
       }
       return lines;
     }
 
-    if (lines.length > 0) {
+    const keepFrameRow = ctx.frameName === "happy" || ctx.frameName === "sleeping" || ctx.frameName === "scared";
+    if (lines.length > 0 && !keepFrameRow) {
       lines[0] = STEAM_PATTERNS[steamPhase];
     }
 
@@ -73,23 +74,7 @@ export const baoziPack: MascotPack = {
   frames,
 
   colors: {
-    defaultFg: "#FFD6A5",
-    accents: {
-      "~": "#E0E7FF",
-      "∘": "#F0F4FF",
-      "◦": "#D8E2FF",
-      "·": "#CBD5E1",
-      "❀": "#FF8FAB",
-      "♡": "#FF85B3",
-      "╭": "#F4A261",
-      "╮": "#F4A261",
-      "╰": "#F4A261",
-      "╯": "#F4A261",
-      "─": "#F4A261",
-      "═": "#B07D4F",
-      "╪": "#D4A373",
-      "!": "#FF6B6B",
-    },
+    defaultFg: "#E8D5B7",
   },
 
   animations: {

@@ -6,15 +6,15 @@ const PURR_TEXTS = [
   "ᵖᵘʳʳ..", "ᵐʸᵃ~..", "ᶠᵘʳʳ~", "ᵐⁱᵃᵒ~",
   "ᶜʰᵘʳʳ..", "ᵉᵘⁿ~..", "ˢʰᵖᵘʳʳ~", "ⁿʸᵒ~",
 ];
-const THINKING_FACES = ["o_o", "O_O", ">_o", "o_<", "⊙_⊙", "◑_◑"];
+const THINKING_FACES = ["◔   ◔", "◕   ◕", "⊙   ⊙", "─   ◕", "◕   ─", "◑   ◑"];
 
 // Neck lines per state — injected as a random-event animation.
 // Frames no longer carry the neck row; it is spliced in here when neckExtended.
 const NECK_LINES: Record<string, string> = {
-  default: "   > ^ <    ",
-  happy: "   > ω <    ",
-  thinking: "   > ? <    ",
-  sleeping: "   > z <    ",
+  default: " ▐   ◡   ▌ ",
+  happy: " ▐   ω   ▌ ",
+  thinking: " ▐   ?   ▌ ",
+  sleeping: " ▐   ᶻ   ▌ ",
 };
 
 const catEffects: MascotPack["effects"] = {
@@ -108,57 +108,60 @@ const catEffects: MascotPack["effects"] = {
     const kneadAlt = get("kneadAlt") as boolean;
 
     if (dragging) {
-      result[0] = "   /╲╱╲\\    ";
-      result[1] = " =( >.< )=  ";
-      result[2] = "  ╭─═●═─╮   ";
-      result[3] = "  /|   |\\   ";
-      result[4] = " (_|   |_)~ ";
+      result[0] = "   ▟▄▄▄▙   ";
+      result[1] = " ▐███████▌ ";
+      result[2] = " ▐ ✕   ✕ ▌ ";
+      result[3] = " ▐   ﹏   ▌▘";
+      result[4] = "  ▜▄▄▄▄▄▛▘ ";
       return result;
     }
 
     if (!breathPhase) {
-      result = result.map((l) => l.replace(/\^/g, "'"));
+      result = result.map((l) => l.replace("▟▙   ▟▙", "▄▙   ▟▄"));
     }
 
     if (earTwitch) {
-      result[0] = result[0].replace("/\\_/\\", "/╲_/\\");
+      result[0] = result[0].replace("▟▙   ▟▙", "▟▘   ▟▙");
     }
 
-    if (state !== "sleeping" && result[4] !== undefined) {
-      result[4] = tailAlt ? " (_|   |_)╯ " : " (_|   |_)~ ";
+    if (state !== "sleeping" && result[3] !== undefined && result[4] !== undefined) {
+      if (tailAlt) {
+        result[3] = result[3].slice(0, 10) + "▘";
+        result[4] = "  ▜▄▄▄▄▄▛▖ ";
+      } else {
+        result[3] = result[3].slice(0, 10) + "▖";
+        result[4] = "  ▜▄▄▄▄▄▛▘ ";
+      }
     }
 
     if (pupilWide) {
-      const faceLine = result.findIndex((l) => /\(.*\)/.test(l));
+      const faceLine = result.findIndex((l) => l.includes("◕   ◕"));
       if (faceLine >= 0) {
-        result[faceLine] = result[faceLine].replace("o.o", "@.@");
+        result[faceLine] = result[faceLine].replace("◕   ◕", "◉   ◉");
       }
     }
 
-    if (state === "idle") {
-      const armLine = result.findIndex((l) => l.includes("/|   |\\"));
-      if (armLine >= 0) {
-        result[armLine] = kneadAlt ? "  /||  |\\   " : "  /|  ||\\   ";
-      }
+    if (state === "idle" && result[4] !== undefined) {
+      result[4] = kneadAlt
+        ? result[4].replace("▄▄▄▄▄", "▄▗▄▖▄")
+        : result[4].replace("▄▄▄▄▄", "▗▄▄▄▖");
     }
 
     if (state === "thinking" || state === "busy") {
       const faceIdx = get("thinkingFaceIdx") as number;
-      const faceLine = result.findIndex((l) => /\(.*\)/.test(l));
-      if (faceLine >= 0) {
-        result[faceLine] = result[faceLine].replace(/\(.*?\)/, `( ${THINKING_FACES[faceIdx]} )`);
+      if (result[2] !== undefined) {
+        result[2] = ` ▐ ${THINKING_FACES[faceIdx]} ▌ `;
       }
     }
 
     if (state === "busy" || state === "thinking") {
       const idx = get("purrIdx") as number;
-      const earLine = 0;
-      result[earLine] = result[earLine].trimEnd() + " " + PURR_TEXTS[idx];
+      result[0] = result[0].trimEnd() + " " + PURR_TEXTS[idx];
     }
 
     const neckExtended = get("neckExtended") as boolean;
     if (neckExtended) {
-      result.splice(2, 0, NECK_LINES[state] || NECK_LINES.default);
+      result.splice(3, 0, NECK_LINES[state] || NECK_LINES.default);
     }
 
     return result;
@@ -175,20 +178,7 @@ export const catPack: MascotPack = {
   frames,
 
   colors: {
-    defaultFg: "#FFB347",
-    accents: {
-      "●": "#FFD700",
-      "═": "#FF758F",
-      "♡": "#FF85B3",
-      "=": "#FFD1DC",
-      "o": "#80ED99",
-      "O": "#80ED99",
-      "@": "#57CC99",
-      "ω": "#FFE5B4",
-      "~": "#FFC880",
-      "!": "#FF6B6B",
-      "?": "#72EFDD",
-    },
+    defaultFg: "#E5B567",
   },
 
   animations: {

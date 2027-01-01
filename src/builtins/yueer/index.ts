@@ -6,7 +6,7 @@ const BUBBLE_TEXTS = [
   "ʰᵐᵐ~..✧", "ᵃⁿⁿ~...", "ᵇᵘˢʸˡᵃ~", "ᵍᵉⁿᵍ~..",
   "ˣⁱᵃⁿˣⁱᵃⁿ..", "ᵈᵉⁿᵍ~..", "ʰᵃᵒ~...✧", "ᵍᵘˡᵘ~..",
 ];
-const THINKING_FACES = ["o_o", "O_O", ">_o", "o_<", "⊙_⊙", "◔_◔"];
+const THINKING_FACES = ["◔ ─ ◔", "◕ ─ ◕", "⊙ ─ ⊙", "─ ─ ◕", "◕ ─ ─", "◔ ‿ ◔"];
 
 const yueerEffects: MascotPack["effects"] = {
   signals: [
@@ -102,81 +102,71 @@ const yueerEffects: MascotPack["effects"] = {
     const peekingPad = get("peekingPad") as boolean;
 
     if (dragging) {
-      const faceLine = result.findIndex((l) => /\(.*\)/.test(l));
+      const faceLine = result.findIndex((l) => l.includes("▐") && l.includes("▌"));
       if (faceLine >= 0) {
-        result[faceLine] = result[faceLine].replace(/\(.*?\)/, "( °□° )");
+        result[faceLine] = " ▐ ° □ ° ▌ ";
       }
-      const armLine = result.findIndex(l => l.includes("█◆█") || l.includes("┃███┃"));
+      const armLine = result.findIndex((l) => l.includes("▗█████▖") || l.includes("▗░░░░░▖") || l.includes("▗▒▒▒▒▒▖"));
       if (armLine >= 0) {
-        const left = flapAlt ? "╲" : "╱";
-        const right = flapAlt ? "╱" : "╲";
-        result[armLine] = result[armLine]
-          .replace(/[╱╲┃]█◆█[╱╲┃]/, `${left}█◆█${right}`)
-          .replace("┃███┃", `${left}███${right}`);
+        result[armLine] = flapAlt ? " ▘▟█████▙▝ " : " ▗▛█████▜▖ ";
       }
       return result;
     }
 
     if (jumpOffset !== 0) {
-      const armLine = result.findIndex(l => l.includes("█◆█") || l.includes("┃███┃"));
+      const armLine = result.findIndex((l) => l.includes("▗█████▖") || l.includes("▗░░░░░▖") || l.includes("▗▒▒▒▒▒▖"));
       if (armLine >= 0) {
-        const left = flapAlt ? "╲" : "╱";
-        const right = flapAlt ? "╱" : "╲";
-        result[armLine] = result[armLine]
-          .replace(/[╱╲┃]█◆█[╱╲┃]/, `${left}█◆█${right}`)
-          .replace("┃███┃", `${left}███${right}`);
+        result[armLine] = flapAlt ? " ▘▟█████▙▝ " : " ▗▛█████▜▖ ";
       }
     }
 
     if (!breathPhase) {
-      result = result.map((l) => (l.includes("~(") || l.includes(")~") ? l.replace(/~/g, "-") : l));
+      result = result.map((l) => l.replace("▄▟███▙▄", " ▟███▙ "));
     }
 
     if (ahogeAlt) {
-      result = result.map((l) =>
-        l.replace(/☆/g, "★").replace(/✧/g, "✦")
-      );
+      result = result.map((l) => l.replace(/✧/g, "✦"));
     }
 
     if (frameName === "happy") {
-      const faceIdx = result.findIndex((l) => l.includes("^ω^"));
+      const faceIdx = result.findIndex((l) => l.includes("◠ ω ◠"));
       if (faceIdx >= 0) {
-        result[faceIdx] = waveSide ? " ╲( ^ω^ )╱  " : " ~( ^ω^ )~  ";
+        result[faceIdx] = waveSide ? "▐ ◠ ω ◠ ▌  " : "  ▐ ◠ ω ◠ ▌";
       }
-      const ahogeIdx = result.findIndex((l) => l.includes("☆") || l.includes("★"));
+      const ahogeIdx = result.findIndex((l) => l.includes("✧") || l.includes("✦"));
       if (ahogeIdx >= 0) {
-        const mark = result[ahogeIdx].includes("★") ? "★" : "☆";
-        result[ahogeIdx] = waveSide ? `   ${mark}    ♡   ` : `    ${mark}   ♡   `;
+        const mark = result[ahogeIdx].includes("✦") ? "✦" : "✧";
+        result[ahogeIdx] = waveSide ? `    ${mark}      ` : `      ${mark}    `;
       }
     }
 
     if (stompActive) {
       const legIdx = result.length - 1;
       if (legIdx >= 0) {
-        result[legIdx] = stompAlt ? "    ║ ║     " : "    ║ _     ";
+        result[legIdx] = stompAlt ? "   ▐▌ ▐▌   " : "   ▐▌  ▄   ";
       }
     }
 
     if (state === "thinking" || state === "busy") {
       const faceIdx = get("thinkingFaceIdx") as number;
-      const faceLine = result.findIndex((l) => /\(.*\)/.test(l));
+      const faceLine = result.findIndex((l) => l.includes("▐") && l.includes("▌") && l !== result[result.length - 1]);
       if (faceLine >= 0) {
-        result[faceLine] = result[faceLine].replace(/\(.*?\)/, `( ${THINKING_FACES[faceIdx]} )`);
+        result[faceLine] = ` ▐ ${THINKING_FACES[faceIdx]} ▌ `;
       }
     }
 
-    if ((state === "busy" || state === "thinking")) {
+    if (state === "busy" || state === "thinking") {
       const idx = get("bubbleIdx") as number;
-      const ahogeLine = result.findIndex(l => l.includes("☆") || l.includes("★"));
+      const ahogeLine = result.findIndex((l) => l.includes("✧") || l.includes("✦"));
       if (ahogeLine >= 0) {
         result[ahogeLine] = result[ahogeLine].trimEnd() + " " + BUBBLE_TEXTS[idx];
       }
     }
 
     if (peekingPad) {
-      const faceIdx = result.findIndex((l) => /\(.*\)/.test(l));
+      const faceIdx = result.findIndex((l) => l.includes("▐") && l.includes("▌") && l !== result[result.length - 1]);
       if (faceIdx >= 0) {
-        result[faceIdx] = result[faceIdx].replace(/\(.*?\)/, "( <_< )");
+        result[faceIdx] = " ▐ ◔ ‿ ◔ ▌ ";
       }
     }
 
@@ -195,21 +185,6 @@ export const yueerPack: MascotPack = {
 
   colors: {
     defaultFg: "#C2B5F5",
-    accents: {
-      "☆": "#FFD166",
-      "★": "#FFE066",
-      "✧": "#FFD166",
-      "✦": "#FFF3B0",
-      "♡": "#FF85B3",
-      "◆": "#72EFDD",
-      "█": "#8A74D6",
-      "░": "#9E8CE6",
-      "~": "#E0AAFF",
-      "║": "#E2DCFF",
-      "!": "#FF6B6B",
-      "?": "#72EFDD",
-      "·": "#A89FE0",
-    },
   },
 
   animations: {
