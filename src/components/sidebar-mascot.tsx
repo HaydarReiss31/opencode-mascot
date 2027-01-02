@@ -7,6 +7,7 @@ import type { MascotPack } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
 import { onVersion } from "../core/celebration-bus";
 import { getProp } from "../core/prop-loader";
+import { laptopGlyphForTool } from "../builtins/props/typing-laptop";
 import { log } from "../core/logger";
 import { mascotVisible, globalCurrentName, setGlobalCurrentName } from "../core/mascot-state";
 import {
@@ -46,6 +47,17 @@ let singletonData: Plugin.Context["data"] | null = null;
 let activeSessionId: string | null = null;
 let sessionBusy = false;
 const childSessionIds = new Set<string>();
+const toolNames = new Map<string, string>();
+const pendingPermissions = new Set<string>();
+let pendingPermissionSession: string | null = null;
+
+const clearPendingPermissions = () => {
+  pendingPermissions.clear();
+  pendingPermissionSession = null;
+};
+
+const hasPendingPermission = (sessionId: string | null): boolean =>
+  sessionId !== null && pendingPermissionSession === sessionId && pendingPermissions.size > 0;
 
 const [globalPosX, setGlobalPosX] = createSignal(20);
 const [globalPosY, setGlobalPosY] = createSignal(2);
@@ -67,15 +79,28 @@ const enterBusyState = () => {
   sessionBusy = true;
   const r = activeRenderer();
   if (!r) return;
+  if (hasPendingPermission(activeSessionId)) {
+    if (r.getState() !== "waiting") r.setState("waiting");
+    return;
+  }
   r.setBusyTypingSuppressed(false);
   if (!wasBusy || r.getState() !== "busy") r.setState("busy");
   ensureTypingLaptop(r);
 };
 
-const enterIdleState = (celebrate = false) => {
-  sessionBusy = false;
+const enterWaitingState = () => {
   const r = activeRenderer();
   if (!r) return;
+  if (r.getState() !== "waiting") r.setState("waiting");
+};
+
+const enterIdleState = (celebrate = false) => {
+  sessionBusy = false;
+  clearPendingPermissions();
+  toolNames.clear();
+  const r = activeRenderer();
+  if (!r) return;
+  r.setLaptopTool(null);
   if (celebrate) {
     r.setBusyTypingSuppressed(false);
     r.setProp(null);
@@ -148,6 +173,8 @@ export const resetSingletonRenderers = () => {
   activeSessionId = null;
   sessionBusy = false;
   childSessionIds.clear();
+  toolNames.clear();
+  clearPendingPermissions();
   clearMiniSessions();
 };
 
@@ -171,6 +198,10 @@ export const resumeBusyState = () => {
   if (!sessionBusy) return;
   const r = activeRenderer();
   if (!r) return;
+  if (hasPendingPermission(activeSessionId)) {
+    r.setState("waiting");
+    return;
+  }
   r.setBusyTypingSuppressed(false);
   r.setState("busy");
   ensureTypingLaptop(r);
@@ -234,6 +265,9 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       if (activeSessionId !== null) {
         childSessionIds.clear();
         clearMiniSessions();
+        clearPendingPermissions();
+        toolNames.clear();
+        activeRenderer()?.setLaptopTool(null);
       }
       activeSessionId = sid;
     }
@@ -401,6 +435,53 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
 
     singletonUnsubs.push(props.api.data.on("session.execution.interrupted", (event) => {
       handleSessionLifecycle(event.data.sessionID ?? null, "idle", false);
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.tool.input.started", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      if (!sessionId || sessionId !== activeSessionId) return;
+      toolNames.set(event.data.id, event.data.name);
+      activeRenderer()?.setLaptopTool(laptopGlyphForTool(event.data.name));
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.tool.called", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      if (!sessionId || sessionId !== activeSessionId) return;
+      const name = toolNames.get(event.data.id);
+      if (name) activeRenderer()?.setLaptopTool(laptopGlyphForTool(name));
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.tool.success", (event) => {
+      toolNames.delete(event.data.id);
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.tool.failed", (event) => {
+      toolNames.delete(event.data.id);
+    }));
+
+    singletonUnsubs.push(props.api.data.on("permission.asked", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      const requestId = event.data.id;
+      if (!sessionId || !requestId || sessionId !== activeSessionId) return;
+      if (pendingPermissionSession !== sessionId) {
+        pendingPermissions.clear();
+        pendingPermissionSession = sessionId;
+      }
+      pendingPermissions.add(requestId);
+      enterWaitingState();
+    }));
+
+    singletonUnsubs.push(props.api.data.on("permission.replied", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      const requestId = event.data.requestID;
+      if (!sessionId || pendingPermissionSession !== sessionId) return;
+      pendingPermissions.delete(requestId);
+      if (pendingPermissions.size > 0) return;
+      clearPendingPermissions();
+      if (sessionId === activeSessionId) {
+        if (sessionBusy) enterBusyState();
+        else activeRenderer()?.setState("idle");
+      }
     }));
 
     singletonUnsubs.push(onVersion((version) => {

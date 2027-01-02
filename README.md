@@ -17,6 +17,7 @@ Mochi is a soft round creature with tiny ears and stubby feet, drawn in monochro
 | `default` | Idle / working |
 | `blink` | Random blinking |
 | `happy` | Double-click reaction / celebration |
+| `waiting` | Permission request pending (`!` alert face) |
 | `sleeping` | Idle timeout |
 
 ### 👥 Subagent Companion
@@ -29,9 +30,14 @@ As soon as a session becomes busy (`session.status` + `session.execution.*`, plu
 
 - Laptop is 11×4, held in front of the body, so only Mochi's ears and face peek over it.
 - Screen line is typed character by character and keyboard keys light up left-to-right (8 frames / 220 ms).
+- The prompt on the laptop screen changes to match the active tool: `$` for bash/shell, `✎` for edit/write/patch, `⌕` for read/grep/glob/list, `⚙` for other tools, `❯` while thinking between tools.
 - Stays visible for the whole busy period and disappears on idle.
 - Mochi does not jump or drop to another position when the laptop appears.
 - Child/background sessions never hide the mascot or interrupt the laptop.
+
+### ⏳ Permission Waiting
+
+When OpenCode asks for permission (`permission.asked`) on the active session, Mochi tucks the laptop away and waits with the `waiting` frame (`!` alert face) instead of typing. As soon as the request is answered (`permission.replied`), the laptop comes back and typing resumes. If the session goes idle first, Mochi simply returns to idle.
 
 ### 🎬 Animations
 

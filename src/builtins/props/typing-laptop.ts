@@ -35,3 +35,13 @@ export const typingLaptopProp: PropPack = {
   frames,
   frameInterval: 220,
 };
+
+/** Single-cell prompt icon shown on the laptop screen for the active tool. */
+export function laptopGlyphForTool(name: string | null | undefined): string {
+  if (!name) return "❯";
+  const n = name.toLowerCase();
+  if (/(^|[^a-z])(bash|shell|exec|terminal|command|run)/.test(n)) return "$";
+  if (/(^|[^a-z])(edit|write|patch|apply|create|delete|move)/.test(n)) return "✎";
+  if (/(^|[^a-z])(read|view|grep|glob|list|search|find|lsp|grep)/.test(n)) return "⌕";
+  return "⚙";
+}

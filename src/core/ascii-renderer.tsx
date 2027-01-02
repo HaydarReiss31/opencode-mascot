@@ -20,6 +20,7 @@ const STATE_TO_FRAME: Record<MascotState, string> = {
   idle: "default",
   busy: "default",
   happy: "happy",
+  waiting: "waiting",
   sleeping: "sleeping",
 };
 
@@ -57,6 +58,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   scatterIn: () => void;
   setProp: (prop: PropPack | null) => void;
   getProp: () => PropPack | null;
+  setLaptopTool: (glyph: string | null) => void;
   setBusyTypingSuppressed: (v: boolean) => void;
   stopAllAnimTimers: () => void;
   destroy: () => void;
@@ -78,6 +80,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   const [scatter, setScatter] = createSignal<{ dx: number; dy: number }[] | null>(null);
   const [activeProp, setActiveProp] = createSignal<PropPack | null>(null);
   const [propFrameIdx, setPropFrameIdx] = createSignal(0);
+  const [laptopGlyph, setLaptopGlyphSignal] = createSignal<string | null>(null);
 
   let propTimer: ReturnType<typeof setInterval> | null = null;
   let dragMsgTimer: ReturnType<typeof setInterval> | null = null;
@@ -135,7 +138,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
   const blinkTimer = setInterval(() => {
     if (!mascotVisible()) return;
-    if (currentState() !== "sleeping" && Math.random() < anim.blinkChance && hasBlink) {
+    if (currentState() !== "sleeping" && currentState() !== "waiting" && Math.random() < anim.blinkChance && hasBlink) {
       setFrameOverride("blink");
       setTimeout(() => setFrameOverride(null), 150);
     }
@@ -371,13 +374,18 @@ export function createAnimatedRenderer(pack: MascotPack): {
   const propElement = () => {
     activeProp();
     propFrameIdx();
+    laptopGlyph();
     const prop = activeProp();
     if (!prop) return null;
 
     const propFramesRaw = Array.isArray(prop.frames[0])
       ? (prop.frames as string[][])
       : [prop.frames as string[]];
-    const propLines = propFramesRaw[propFrameIdx() % propFramesRaw.length] ?? propFramesRaw[0];
+    let propLines = propFramesRaw[propFrameIdx() % propFramesRaw.length] ?? propFramesRaw[0];
+    const glyph = laptopGlyph();
+    if (prop.name === "typing-laptop" && glyph) {
+      propLines = propLines.map((line) => line.replace("❯", glyph));
+    }
 
     return (
       <box flexDirection="column" alignItems="flex-start">
@@ -538,6 +546,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   };
 
   const getProp = () => activeProp();
+  const setLaptopTool = (glyph: string | null) => setLaptopGlyphSignal(glyph);
 
   return {
     element,
@@ -551,6 +560,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     scatterIn,
     setProp,
     getProp,
+    setLaptopTool,
     setBusyTypingSuppressed,
     stopAllAnimTimers: stopAllAnimations,
     destroy,

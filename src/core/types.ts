@@ -1,7 +1,7 @@
 /**
  * Current state of the mascot, determines which expression is shown.
  */
-export type MascotState = 'idle' | 'busy' | 'sleeping' | 'happy';
+export type MascotState = 'idle' | 'busy' | 'sleeping' | 'happy' | 'waiting';
 
 /**
  * Animation timing configuration with sensible defaults.
@@ -64,6 +64,7 @@ export interface MascotPack {
     default: string[];
     blink?: string[];
     happy?: string[];
+    waiting?: string[];
     sleeping?: string[];
   };
 

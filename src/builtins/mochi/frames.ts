@@ -23,6 +23,14 @@ const happyFrame = [
   "   ▝▘ ▝▘   ",
 ];
 
+const waitingFrame = [
+  "  ▄  !  ▄  ",
+  " ▄▟█████▙▄ ",
+  " ▐ ◕ ─ ◕ ▌ ",
+  "  ▜█████▛  ",
+  "   ▝▘ ▝▘   ",
+];
+
 const sleepingFrame = [
   "  ▄  ᶻ  ▄  ",
   " ▄▟█████▙▄ ",
@@ -35,5 +43,6 @@ export const frames = {
   default: defaultFrame,
   blink: blinkFrame,
   happy: happyFrame,
+  waiting: waitingFrame,
   sleeping: sleepingFrame,
 };
