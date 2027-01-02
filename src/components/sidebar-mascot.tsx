@@ -36,7 +36,6 @@ const PEEK_INTERVAL = 1200;
 const EDGE_THRESHOLD = 3;
 
 type Renderer = ReturnType<typeof createAnimatedRenderer>;
-type SessionPhase = "idle" | "thinking" | "working";
 
 let singletonRenderers: Record<string, Renderer> | null = null;
 let singletonListener = false;
@@ -45,7 +44,7 @@ let singletonPollTimer: ReturnType<typeof setInterval> | null = null;
 let singletonData: Plugin.Context["data"] | null = null;
 
 let activeSessionId: string | null = null;
-let sessionPhase: SessionPhase = "idle";
+let sessionBusy = false;
 const childSessionIds = new Set<string>();
 
 const [globalPosX, setGlobalPosX] = createSignal(20);
@@ -62,35 +61,19 @@ const ensureTypingLaptop = (r: Renderer) => {
   }
 };
 
-// Session starts busy -> mascot thinks, no laptop yet.
-const enterThinkingPhase = () => {
-  if (sessionPhase !== "idle") return;
-  sessionPhase = "thinking";
+// Session busy -> mascot immediately opens the laptop and starts typing.
+const enterBusyState = () => {
+  const wasBusy = sessionBusy;
+  sessionBusy = true;
   const r = activeRenderer();
-  if (!r) return;
-  r.setBusyTypingSuppressed(true);
-  r.setState("thinking");
-};
-
-// First tool execution -> mascot picks up the laptop and starts working.
-const enterWorkingPhase = () => {
-  const r = activeRenderer();
-  if (sessionPhase === "working") {
-    if (r) {
-      r.setBusyTypingSuppressed(false);
-      ensureTypingLaptop(r);
-    }
-    return;
-  }
-  sessionPhase = "working";
   if (!r) return;
   r.setBusyTypingSuppressed(false);
-  r.setState("busy");
+  if (!wasBusy || r.getState() !== "busy") r.setState("busy");
   ensureTypingLaptop(r);
 };
 
-const enterIdlePhase = (celebrate = false) => {
-  sessionPhase = "idle";
+const enterIdleState = (celebrate = false) => {
+  sessionBusy = false;
   const r = activeRenderer();
   if (!r) return;
   if (celebrate) {
@@ -122,21 +105,6 @@ const isChildSessionOfActive = (sessionId: string | null): boolean => {
   return false;
 };
 
-// Used to restore laptop state after a remount / missed event when the session is already running.
-const sessionHasToolActivity = (sessionId: string): boolean => {
-  if (!singletonData) return false;
-  try {
-    const messages = singletonData.session.message.list(sessionId) as any[];
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const msg = messages[i];
-      if (msg?.type === "user") return false;
-      if (msg?.type !== "assistant") continue;
-      if (Array.isArray(msg.content) && msg.content.some((part: any) => part?.type === "tool")) return true;
-    }
-  } catch {}
-  return false;
-};
-
 const handleSessionLifecycle = (
   sessionId: string | null,
   statusType: "busy" | "retry" | "idle",
@@ -154,21 +122,10 @@ const handleSessionLifecycle = (
   if (sessionId !== null && activeSessionId === null) activeSessionId = sessionId;
 
   if (statusType === "busy" || statusType === "retry") {
-    enterThinkingPhase();
+    enterBusyState();
   } else {
-    enterIdlePhase(celebrate);
+    enterIdleState(celebrate);
   }
-};
-
-const handleToolCalled = (sessionId: string | null) => {
-  if (!sessionId) return;
-  log("DEBUG", `session.tool.called: sessionId=${sessionId}`);
-  if (activeSessionId !== null && sessionId !== activeSessionId) {
-    if (isChildSessionOfActive(sessionId)) addMiniSession(sessionId);
-    return;
-  }
-  if (activeSessionId === null) activeSessionId = sessionId;
-  enterWorkingPhase();
 };
 
 export const resetSingletonRenderers = () => {
@@ -189,7 +146,7 @@ export const resetSingletonRenderers = () => {
   singletonListener = false;
   singletonData = null;
   activeSessionId = null;
-  sessionPhase = "idle";
+  sessionBusy = false;
   childSessionIds.clear();
   clearMiniSessions();
 };
@@ -211,17 +168,12 @@ export const stopMascotEffects = () => {
 };
 
 export const resumeBusyState = () => {
-  if (sessionPhase === "idle") return;
+  if (!sessionBusy) return;
   const r = activeRenderer();
   if (!r) return;
-  if (sessionPhase === "thinking") {
-    r.setBusyTypingSuppressed(true);
-    r.setState("thinking");
-  } else {
-    r.setBusyTypingSuppressed(false);
-    r.setState("busy");
-    ensureTypingLaptop(r);
-  }
+  r.setBusyTypingSuppressed(false);
+  r.setState("busy");
+  ensureTypingLaptop(r);
 };
 
 export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
@@ -284,21 +236,15 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         clearMiniSessions();
       }
       activeSessionId = sid;
-      if (sessionPhase !== "idle") enterIdlePhase(false);
     }
     let status: "idle" | "running" = "idle";
     try {
       status = props.api.data.session.status(sid);
     } catch {}
     if (status === "running") {
-      if (sessionPhase === "idle") {
-        if (sessionHasToolActivity(sid)) enterWorkingPhase();
-        else enterThinkingPhase();
-      } else if (sessionPhase === "thinking" && sessionHasToolActivity(sid)) {
-        enterWorkingPhase();
-      }
-    } else if (sessionPhase !== "idle") {
-      enterIdlePhase(false);
+      enterBusyState();
+    } else if (sessionBusy) {
+      enterIdleState(false);
     }
   });
 
@@ -393,14 +339,9 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
           return;
         }
         if (status === "running") {
-          if (sessionPhase === "idle") {
-            if (sessionHasToolActivity(activeSessionId)) enterWorkingPhase();
-            else enterThinkingPhase();
-          } else if (sessionPhase === "thinking" && sessionHasToolActivity(activeSessionId)) {
-            enterWorkingPhase();
-          }
-        } else if (sessionPhase !== "idle") {
-          enterIdlePhase(false);
+          if (!sessionBusy) enterBusyState();
+        } else if (sessionBusy) {
+          enterIdleState(false);
         }
         // keep companion mini mascots in sync with child session statuses
         try {
@@ -444,10 +385,6 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
 
     singletonUnsubs.push(props.api.data.on("session.execution.started", (event) => {
       handleSessionLifecycle(event.data.sessionID ?? null, "busy");
-    }));
-
-    singletonUnsubs.push(props.api.data.on("session.tool.called", (event) => {
-      handleToolCalled(event.data.sessionID ?? null);
     }));
 
     singletonUnsubs.push(props.api.data.on("session.retry.scheduled", (event) => {

@@ -6,9 +6,9 @@
 
 ## ✨ 特性
 
-- **单一吉祥物 Mochi**：11×5 等宽 Unicode 方块风格，固定单一颜色 `#EEEEEE`（匹配 OpenCode logo 的黑白灰配色），拖拽或忙碌时也不变色；包含 default / blink / happy / thinking / sleeping 表情。
+- **单一吉祥物 Mochi**：11×5 等宽 Unicode 方块风格，固定单一颜色 `#EEEEEE`（匹配 OpenCode logo 的黑白灰配色），拖拽或忙碌时也不变色；包含 default / blink / happy / sleeping 表情。
 - **子代理小伙伴**：调用子代理（child session 忙碌）时，主 Mochi 旁边会出现一只 7×4 的小 Mochi（中性灰 `#AEAEAE`），同时打开 7×3 迷你笔记本；子代理空闲后自动消失，最多并排显示 4 只。
-- **思考 → 忙碌打字笔记本**：会话刚忙碌时（`session.status` + `session.execution.*`，500 ms 同步兜底）Mochi 先进入思考动画（5 帧、每 400 ms 切换：思考点 → `· ·` → `···` → `?` → `·?·`，眼睛同步变化）、还没有笔记本；当代理执行第一个工具/代码（`session.tool.called`）时才原地拿起 11×4 笔记本敲键盘，空闲时收起，不会下坠或移位。
+- **忙碌打字笔记本**：监听 `session.status` 与 `session.execution.*`，并用 `session.status()` 每 500 ms 同步兜底；会话忙碌时立即原地拿起 11×4 笔记本敲键盘，空闲时收起，不会下坠或移位。
 - **动画**：眨眼、呼吸、随机表情、走路、跳跃、自动睡觉、拖拽惊慌表情、边缘躲猫猫。
 - **移除了自动触发的 pad/box/机箱/炸弹/散架彩蛋**，并清理了不再使用的道具与旧代码，只保留打字笔记本。
 - **交互**：右键拖动移动，双击弹跳 + 开心表情；命令面板提供显示、走路两个开关。
