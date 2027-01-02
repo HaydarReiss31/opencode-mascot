@@ -21,6 +21,10 @@ Mochi is a soft round creature with tiny ears and stubby feet, drawn in monochro
 | `sleeping` | Idle timeout |
 | `scared` | Scared reaction |
 
+### 👥 Subagent Companion
+
+When OpenCode launches a subagent (child session busy), a small 7×4 companion mascot appears next to Mochi in its own single color (`#7AA2F7` soft blue) and opens a mini 7×3 laptop too. It disappears as soon as the subagent session becomes idle; up to 4 parallel subagents are shown side by side.
+
 ### 💻 Busy Typing Laptop
 
 As soon as a session becomes busy (`session.status` + `session.execution.*`, plus a 500 ms sync fallback with OpenCode's session status store), Mochi pulls out a laptop where it is standing and starts typing:
@@ -111,6 +115,7 @@ opencode-mascot/
 │   │   └── logger.ts                # File logger
 │   ├── components/
 │   │   ├── home-mascot.tsx          # Home page Mochi
+│   │   ├── mini-mascot.tsx          # Subagent companion mini mascot
 │   │   └── sidebar-mascot.tsx       # Work page Mochi
 │   └── builtins/
 │       ├── mochi/                   # Mochi frames, effects, pad frames

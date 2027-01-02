@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 
-import { createSignal, createEffect, onCleanup, Show } from "solid-js";
+import { createSignal, createEffect, onCleanup, Show, For } from "solid-js";
 import type { JSX } from "@opentui/solid";
 import type { Plugin } from "@opencode/plugin/tui";
 import type { MascotPack } from "../core/types";
@@ -9,6 +9,14 @@ import { onCelebrate, onVersion, onScatter } from "../core/celebration-bus";
 import { getProp } from "../core/prop-loader";
 import { log } from "../core/logger";
 import { mascotVisible, globalCurrentName, setGlobalCurrentName } from "../core/mascot-state";
+import {
+  MiniMascot,
+  miniSessionAge,
+  addMiniSession,
+  removeMiniSession,
+  clearMiniSessions,
+  getMiniSessions,
+} from "./mini-mascot";
 
 interface SidebarMascotProps {
   mascots: Record<string, MascotPack>;
@@ -35,6 +43,7 @@ let singletonData: Plugin.Context["data"] | null = null;
 
 let activeSessionId: string | null = null;
 let lastBusySessionId: string | null = null;
+const childSessionIds = new Set<string>();
 let currentSessionStatus: "idle" | "busy" = "idle";
 let globalScattered = false;
 
@@ -71,18 +80,34 @@ const handleSessionStatus = (sessionId: string | null, statusType: "busy" | "ret
   }
 };
 
+const isChildSessionOfActive = (sessionId: string | null): boolean => {
+  if (!sessionId || !activeSessionId || sessionId === activeSessionId) return false;
+  if (childSessionIds.has(sessionId)) return true;
+  if (!singletonData) return false;
+  try {
+    const family = singletonData.session.family(activeSessionId);
+    if (family && family.includes(sessionId)) return true;
+    const info = singletonData.session.get(sessionId);
+    if (info?.parentID && (info.parentID === activeSessionId || childSessionIds.has(info.parentID))) return true;
+  } catch {}
+  return false;
+};
+
 const handleSessionLifecycle = (
   sessionId: string | null,
   statusType: "busy" | "retry" | "idle",
   celebrate = false,
 ) => {
-  if (sessionId !== null) {
-    if (activeSessionId === null) {
-      activeSessionId = sessionId;
-    } else if (sessionId !== activeSessionId) {
-      // Child / background session activity must not affect the mascot.
-      return;
+  if (sessionId !== null && activeSessionId !== null && sessionId !== activeSessionId) {
+    if (isChildSessionOfActive(sessionId)) {
+      // Subagent / child session: show or hide the small companion mascot.
+      if (statusType === "busy" || statusType === "retry") addMiniSession(sessionId);
+      else removeMiniSession(sessionId);
     }
+    return;
+  }
+  if (sessionId !== null) {
+    if (activeSessionId === null) activeSessionId = sessionId;
   }
 
   handleSessionStatus(sessionId, statusType);
@@ -118,6 +143,8 @@ export const resetSingletonRenderers = () => {
   activeSessionId = null;
   lastBusySessionId = null;
   currentSessionStatus = "idle";
+  childSessionIds.clear();
+  clearMiniSessions();
   globalScattered = false;
 };
 
@@ -226,6 +253,10 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
   createEffect(() => {
     const sid = props.sessionID;
     if (!sid) return;
+    if (activeSessionId !== null && activeSessionId !== sid) {
+      childSessionIds.clear();
+      clearMiniSessions();
+    }
     activeSessionId = sid;
     let status: "idle" | "running" = "idle";
     try {
@@ -333,8 +364,39 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         } else if (currentSessionStatus === "busy") {
           handleSessionStatus(activeSessionId, "idle");
         }
+        // keep companion mini mascots in sync with child session statuses
+        try {
+          const family = singletonData.session.family(activeSessionId) ?? [];
+          for (const id of family) {
+            if (id === activeSessionId) continue;
+            if (singletonData.session.status(id) === "running") addMiniSession(id);
+          }
+          for (const id of getMiniSessions()) {
+            if (singletonData.session.status(id) !== "running" && miniSessionAge(id) > 1500) {
+              removeMiniSession(id);
+            }
+          }
+        } catch {}
       }, 500);
     }
+
+    singletonUnsubs.push(props.api.data.on("session.created", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      const parentID = event.data.parentID ?? null;
+      if (sessionId && parentID) {
+        if (parentID === activeSessionId || childSessionIds.has(parentID) || isChildSessionOfActive(parentID)) {
+          childSessionIds.add(sessionId);
+        }
+      }
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.deleted", (event) => {
+      const sessionId = event.data.sessionID ?? null;
+      if (sessionId) {
+        childSessionIds.delete(sessionId);
+        removeMiniSession(sessionId);
+      }
+    }));
 
     singletonUnsubs.push(props.api.data.on("session.status", (event) => {
       const status = event.data.status;
@@ -435,9 +497,38 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
     checkEdge();
   };
 
+  const miniPos = (idx: number, total: number) => {
+    const cw = getCw();
+    const gap = 8;
+    const y = posY() + 1;
+    const rightStart = posX() + 13;
+    if (rightStart + total * gap <= cw + 1) {
+      return { x: rightStart + idx * gap, y };
+    }
+    const leftStart = posX() - total * gap - 1;
+    if (leftStart >= 0) {
+      return { x: leftStart + idx * gap, y };
+    }
+    const maxX = Math.max(0, cw - 7);
+    const fallbackX = Math.min(maxX, Math.max(0, posX() + 13 + idx * gap));
+    return { x: fallbackX, y: posY() + 6 };
+  };
+
   return (
     <Show when={mascotVisible()} fallback={<></>}>
       <>
+        <For each={getMiniSessions()}>
+          {(_sid, idx) => {
+            const total = () => getMiniSessions().length;
+            return (
+              <MiniMascot
+                x={miniPos(idx(), total()).x}
+                y={miniPos(idx(), total()).y}
+                zIndex={globalZBoost() ? 9998 : 100}
+              />
+            );
+          }}
+        </For>
         {renderers[currentName()]?.propElement() ? (() => {
           const isHold = renderers[currentName()].getPropPosition() === "hold";
           return (
