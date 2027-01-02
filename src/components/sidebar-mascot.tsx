@@ -5,7 +5,7 @@ import type { JSX } from "@opentui/solid";
 import type { Plugin } from "@opencode/plugin/tui";
 import type { MascotPack } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
-import { onCelebrate, onVersion, onScatter } from "../core/celebration-bus";
+import { onVersion } from "../core/celebration-bus";
 import { getProp } from "../core/prop-loader";
 import { log } from "../core/logger";
 import { mascotVisible, globalCurrentName, setGlobalCurrentName } from "../core/mascot-state";
@@ -35,49 +35,78 @@ const PEEK = 2;
 const PEEK_INTERVAL = 1200;
 const EDGE_THRESHOLD = 3;
 
-let singletonRenderers: Record<string, ReturnType<typeof createAnimatedRenderer>> | null = null;
+type Renderer = ReturnType<typeof createAnimatedRenderer>;
+type SessionPhase = "idle" | "thinking" | "working";
+
+let singletonRenderers: Record<string, Renderer> | null = null;
 let singletonListener = false;
 let singletonUnsubs: (() => void)[] = [];
 let singletonPollTimer: ReturnType<typeof setInterval> | null = null;
 let singletonData: Plugin.Context["data"] | null = null;
 
 let activeSessionId: string | null = null;
-let lastBusySessionId: string | null = null;
+let sessionPhase: SessionPhase = "idle";
 const childSessionIds = new Set<string>();
-let currentSessionStatus: "idle" | "busy" = "idle";
-let globalScattered = false;
 
 const [globalPosX, setGlobalPosX] = createSignal(20);
 const [globalPosY, setGlobalPosY] = createSignal(2);
 const [globalZBoost, setGlobalZBoost] = createSignal(false);
 
-let globalLastUserX: number | null = null;
-let globalLastUserY: number | null = null;
+const activeRenderer = (): Renderer | undefined =>
+  singletonRenderers?.[globalCurrentName()];
 
-const handleSessionStatus = (sessionId: string | null, statusType: "busy" | "retry" | "idle") => {
-  log("DEBUG", `session.status: sessionId=${sessionId} statusType=${statusType}`);
-  const r = singletonRenderers?.[globalCurrentName()];
+const ensureTypingLaptop = (r: Renderer) => {
+  const laptop = getProp("typing-laptop");
+  if (laptop && r.getProp()?.name !== "typing-laptop") {
+    r.setProp(laptop);
+  }
+};
+
+// Session starts busy -> mascot thinks, no laptop yet.
+const enterThinkingPhase = () => {
+  if (sessionPhase !== "idle") return;
+  sessionPhase = "thinking";
+  const r = activeRenderer();
   if (!r) return;
+  r.setBusyTypingSuppressed(true);
+  r.setState("thinking");
+};
 
-  if (statusType === "busy" || statusType === "retry") {
-    currentSessionStatus = "busy";
-    r.setBusyTypingSuppressed(false);
-    r.setState("busy");
-    const laptop = getProp("typing-laptop");
-    if (laptop && r.getProp()?.name !== "typing-laptop") {
-      r.setProp(laptop);
+// First tool execution -> mascot picks up the laptop and starts working.
+const enterWorkingPhase = () => {
+  const r = activeRenderer();
+  if (sessionPhase === "working") {
+    if (r) {
+      r.setBusyTypingSuppressed(false);
+      ensureTypingLaptop(r);
     }
-    lastBusySessionId = sessionId;
-  } else {
-    currentSessionStatus = "idle";
-    const wasHappy = r.getState() === "happy";
-    if (!wasHappy) r.setState("idle");
-    lastBusySessionId = null;
+    return;
+  }
+  sessionPhase = "working";
+  if (!r) return;
+  r.setBusyTypingSuppressed(false);
+  r.setState("busy");
+  ensureTypingLaptop(r);
+};
+
+const enterIdlePhase = (celebrate = false) => {
+  sessionPhase = "idle";
+  const r = activeRenderer();
+  if (!r) return;
+  if (celebrate) {
     r.setBusyTypingSuppressed(false);
     r.setProp(null);
-    r.setSecondaryProp(null);
-    r.setCharacterHidden(false);
+    r.setState("happy");
+    setTimeout(() => {
+      const rr = activeRenderer();
+      if (rr && rr.getState() === "happy") rr.setState("idle");
+    }, 3000);
+    return;
   }
+  const wasHappy = r.getState() === "happy";
+  if (!wasHappy) r.setState("idle");
+  r.setBusyTypingSuppressed(false);
+  r.setProp(null);
 };
 
 const isChildSessionOfActive = (sessionId: string | null): boolean => {
@@ -93,11 +122,27 @@ const isChildSessionOfActive = (sessionId: string | null): boolean => {
   return false;
 };
 
+// Used to restore laptop state after a remount / missed event when the session is already running.
+const sessionHasToolActivity = (sessionId: string): boolean => {
+  if (!singletonData) return false;
+  try {
+    const messages = singletonData.session.message.list(sessionId) as any[];
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg?.type === "user") return false;
+      if (msg?.type !== "assistant") continue;
+      if (Array.isArray(msg.content) && msg.content.some((part: any) => part?.type === "tool")) return true;
+    }
+  } catch {}
+  return false;
+};
+
 const handleSessionLifecycle = (
   sessionId: string | null,
   statusType: "busy" | "retry" | "idle",
   celebrate = false,
 ) => {
+  log("DEBUG", `session.status: sessionId=${sessionId} statusType=${statusType}`);
   if (sessionId !== null && activeSessionId !== null && sessionId !== activeSessionId) {
     if (isChildSessionOfActive(sessionId)) {
       // Subagent / child session: show or hide the small companion mascot.
@@ -106,21 +151,24 @@ const handleSessionLifecycle = (
     }
     return;
   }
-  if (sessionId !== null) {
-    if (activeSessionId === null) activeSessionId = sessionId;
-  }
+  if (sessionId !== null && activeSessionId === null) activeSessionId = sessionId;
 
-  handleSessionStatus(sessionId, statusType);
-
-  if (celebrate && statusType === "idle") {
-    const r = singletonRenderers?.[globalCurrentName()];
-    if (!r) return;
-    r.setState("happy");
-    setTimeout(() => {
-      const rr = singletonRenderers?.[globalCurrentName()];
-      if (rr && rr.getState() === "happy") rr.setState("idle");
-    }, 3000);
+  if (statusType === "busy" || statusType === "retry") {
+    enterThinkingPhase();
+  } else {
+    enterIdlePhase(celebrate);
   }
+};
+
+const handleToolCalled = (sessionId: string | null) => {
+  if (!sessionId) return;
+  log("DEBUG", `session.tool.called: sessionId=${sessionId}`);
+  if (activeSessionId !== null && sessionId !== activeSessionId) {
+    if (isChildSessionOfActive(sessionId)) addMiniSession(sessionId);
+    return;
+  }
+  if (activeSessionId === null) activeSessionId = sessionId;
+  enterWorkingPhase();
 };
 
 export const resetSingletonRenderers = () => {
@@ -141,62 +189,39 @@ export const resetSingletonRenderers = () => {
   singletonListener = false;
   singletonData = null;
   activeSessionId = null;
-  lastBusySessionId = null;
-  currentSessionStatus = "idle";
+  sessionPhase = "idle";
   childSessionIds.clear();
   clearMiniSessions();
-  globalScattered = false;
 };
 
 export const toggleMascotWalk = (): boolean => {
-  const r = singletonRenderers?.[globalCurrentName()];
+  const r = activeRenderer();
   if (!r) return false;
   r.toggleWalk();
   return true;
 };
 
-export const resetLastBusySessionId = () => {
-  lastBusySessionId = null;
-};
-
 export const stopMascotEffects = () => {
-  const r = singletonRenderers?.[globalCurrentName()];
+  const r = activeRenderer();
   if (r) {
     r.setBusyTypingSuppressed(false);
     r.setProp(null);
-    r.setSecondaryProp(null);
-    r.setCharacterHidden(false);
     r.stopAllAnimTimers();
   }
 };
 
 export const resumeBusyState = () => {
-  if (currentSessionStatus !== "busy") return;
-  const r = singletonRenderers?.[globalCurrentName()];
+  if (sessionPhase === "idle") return;
+  const r = activeRenderer();
   if (!r) return;
-  r.setBusyTypingSuppressed(false);
-  r.setState("busy");
-  const laptop = getProp("typing-laptop");
-  if (laptop && r.getProp()?.name !== "typing-laptop") r.setProp(laptop);
-};
-
-export const hideMascotPosition = () => {
-  globalLastUserX = globalLastUserX ?? globalPosX();
-  globalLastUserY = globalLastUserY ?? globalPosY();
-  setGlobalPosX(-1000);
-  setGlobalPosY(-1000);
-};
-
-export const showMascotPosition = () => {
-  const restoreX = globalLastUserX ?? 20;
-  const restoreY = globalLastUserY ?? 2;
-  log("DEBUG", `showMascotPosition: restore to (${restoreX},${restoreY})`);
-  setGlobalPosX(restoreX);
-  setGlobalPosY(restoreY);
-};
-
-export const restoreMascotPosition = () => {
-  showMascotPosition();
+  if (sessionPhase === "thinking") {
+    r.setBusyTypingSuppressed(true);
+    r.setState("thinking");
+  } else {
+    r.setBusyTypingSuppressed(false);
+    r.setState("busy");
+    ensureTypingLaptop(r);
+  }
 };
 
 export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
@@ -253,19 +278,27 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
   createEffect(() => {
     const sid = props.sessionID;
     if (!sid) return;
-    if (activeSessionId !== null && activeSessionId !== sid) {
-      childSessionIds.clear();
-      clearMiniSessions();
+    if (activeSessionId !== sid) {
+      if (activeSessionId !== null) {
+        childSessionIds.clear();
+        clearMiniSessions();
+      }
+      activeSessionId = sid;
+      if (sessionPhase !== "idle") enterIdlePhase(false);
     }
-    activeSessionId = sid;
     let status: "idle" | "running" = "idle";
     try {
       status = props.api.data.session.status(sid);
     } catch {}
     if (status === "running") {
-      handleSessionStatus(sid, "busy");
-    } else if (currentSessionStatus !== "busy" || lastBusySessionId !== sid) {
-      handleSessionStatus(sid, "idle");
+      if (sessionPhase === "idle") {
+        if (sessionHasToolActivity(sid)) enterWorkingPhase();
+        else enterThinkingPhase();
+      } else if (sessionPhase === "thinking" && sessionHasToolActivity(sid)) {
+        enterWorkingPhase();
+      }
+    } else if (sessionPhase !== "idle") {
+      enterIdlePhase(false);
     }
   });
 
@@ -349,7 +382,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
     singletonData = props.api.data;
 
     // Safety net: even if an event is missed (hot reload, race at session
-    // switch, etc.) keep the busy/laptop state in sync with OpenCode.
+    // switch, etc.) keep the phase/laptop state in sync with OpenCode.
     if (!singletonPollTimer) {
       singletonPollTimer = setInterval(() => {
         if (!activeSessionId || !singletonData) return;
@@ -360,9 +393,14 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
           return;
         }
         if (status === "running") {
-          if (currentSessionStatus !== "busy") handleSessionStatus(activeSessionId, "busy");
-        } else if (currentSessionStatus === "busy") {
-          handleSessionStatus(activeSessionId, "idle");
+          if (sessionPhase === "idle") {
+            if (sessionHasToolActivity(activeSessionId)) enterWorkingPhase();
+            else enterThinkingPhase();
+          } else if (sessionPhase === "thinking" && sessionHasToolActivity(activeSessionId)) {
+            enterWorkingPhase();
+          }
+        } else if (sessionPhase !== "idle") {
+          enterIdlePhase(false);
         }
         // keep companion mini mascots in sync with child session statuses
         try {
@@ -408,6 +446,10 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       handleSessionLifecycle(event.data.sessionID ?? null, "busy");
     }));
 
+    singletonUnsubs.push(props.api.data.on("session.tool.called", (event) => {
+      handleToolCalled(event.data.sessionID ?? null);
+    }));
+
     singletonUnsubs.push(props.api.data.on("session.retry.scheduled", (event) => {
       handleSessionLifecycle(event.data.sessionID ?? null, "retry");
     }));
@@ -424,35 +466,14 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       handleSessionLifecycle(event.data.sessionID ?? null, "idle", false);
     }));
 
-    singletonUnsubs.push(onCelebrate((newVersion) => {
-      setGlobalZBoost(true);
-      singletonRenderers?.[globalCurrentName()]?.celebrateUpdate(newVersion);
-      setTimeout(() => setGlobalZBoost(false), 2000);
-    }));
-
     singletonUnsubs.push(onVersion((version) => {
       setGlobalZBoost(true);
       singletonRenderers?.[globalCurrentName()]?.showVersion(version);
       setTimeout(() => setGlobalZBoost(false), 3500);
     }));
 
-    singletonUnsubs.push(onScatter(() => {
-      if (globalScattered) return;
-      globalScattered = true;
-      singletonRenderers?.[globalCurrentName()]?.scatterIn();
-    }));
-
-    globalScattered = true;
     renderers[globalCurrentName()].scatterIn();
   }
-
-  const propOffset = () => {
-    const pos = renderers[currentName()]?.getPropPosition();
-    if (pos === "side-left") return -18;
-    if (pos === "side-right") return Math.max(18, getCw() - 10);
-    if (pos === "front") return -5;
-    return 0;
-  };
 
   const handleMouseDown = (e: any) => {
     e?.preventDefault?.();
@@ -484,8 +505,6 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       e?.stopPropagation?.();
       setPosX(clampX(dragAnchorX + (e.x - dragStartX)));
       setPosY(clampY(dragAnchorY + (e.y - dragStartY)));
-      globalLastUserY = posY();
-      globalLastUserX = posX();
     }
   };
   const handleMouseUp = (e: any) => {
@@ -529,49 +548,44 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
             );
           }}
         </For>
-        {renderers[currentName()]?.propElement() ? (() => {
-          const isHold = renderers[currentName()].getPropPosition() === "hold";
-          return (
-            <box
-              position="absolute"
-              left={posX() + (isHold ? 0 : propOffset())}
-              top={posY() + (isHold ? 3 : 0)}
-              zIndex={globalZBoost() ? (isHold ? 10000 : 9998) : (isHold ? 105 : 50)}
-              onMouseDown={handleMouseDown}
-              onMouseDrag={handleMouseDrag}
-              onMouseUp={handleMouseUp}
-              onMouseDragEnd={handleMouseUp}
-            >
-              {renderers[currentName()].propElement()}
-            </box>
-          );
-        })() : null}
-        {!renderers[currentName()].getCharacterHidden() ? (
+        {renderers[currentName()]?.propElement() ? (
           <box
             position="absolute"
             left={posX()}
-            top={posY()}
-            alignItems="center"
-            zIndex={globalZBoost() ? 9999 : 100}
-            flexDirection="column"
-            ref={(node: any) => {
-              if (node) {
-                setContainerWidth(node.width || 0);
-                if (node.onSizeChange !== undefined) {
-                  node.onSizeChange = () => {
-                    setContainerWidth(node.width || 0);
-                  };
-                }
-              }
-            }}
+            top={posY() + 3}
+            zIndex={globalZBoost() ? 10000 : 105}
             onMouseDown={handleMouseDown}
             onMouseDrag={handleMouseDrag}
             onMouseUp={handleMouseUp}
             onMouseDragEnd={handleMouseUp}
           >
-            {renderers[currentName()]?.element() ?? null}
+            {renderers[currentName()].propElement()}
           </box>
         ) : null}
+        <box
+          position="absolute"
+          left={posX()}
+          top={posY()}
+          alignItems="center"
+          zIndex={globalZBoost() ? 9999 : 100}
+          flexDirection="column"
+          ref={(node: any) => {
+            if (node) {
+              setContainerWidth(node.width || 0);
+              if (node.onSizeChange !== undefined) {
+                node.onSizeChange = () => {
+                  setContainerWidth(node.width || 0);
+                };
+              }
+            }
+          }}
+          onMouseDown={handleMouseDown}
+          onMouseDrag={handleMouseDrag}
+          onMouseUp={handleMouseUp}
+          onMouseDragEnd={handleMouseUp}
+        >
+          {renderers[currentName()]?.element() ?? null}
+        </box>
       </>
     </Show>
   );

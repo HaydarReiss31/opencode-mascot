@@ -10,29 +10,27 @@ This project started as a fork of [`mingxy/opencode-mascot`](https://github.com/
 
 ### 🍡 Mochi — Single Built-in Mascot
 
-Mochi is a soft round creature with tiny ears and stubby feet, drawn in monochrome Unicode blocks (11×5 cells). It always uses one fixed Claude Code-like clay orange color: `#D97757` — no color flashing, even while dragging or working.
+Mochi is a soft round creature with tiny ears and stubby feet, drawn in monochrome Unicode blocks (11×5 cells). It always uses one fixed monochrome color matching the OpenCode logo palette: `#EEEEEE` — no color flashing, even while dragging or working.
 
 | Frame | Use |
 |-------|-----|
-| `default` | Idle / busy / work |
+| `default` | Idle / working |
 | `blink` | Random blinking |
 | `happy` | Double-click reaction / celebration |
-| `thinking` | Thinking state |
+| `thinking` | Session busy, waiting for the first tool call |
 | `sleeping` | Idle timeout |
-| `scared` | Scared reaction |
 
 ### 👥 Subagent Companion
 
-When OpenCode launches a subagent (child session busy), a small 7×4 companion mascot appears next to Mochi in its own single color (`#7AA2F7` soft blue) and opens a mini 7×3 laptop too. It disappears as soon as the subagent session becomes idle; up to 4 parallel subagents are shown side by side.
+When OpenCode launches a subagent (child session busy), a small 7×4 companion mascot appears next to Mochi in a softer neutral gray (`#AEAEAE`) and opens a mini 7×3 laptop too. It disappears as soon as the subagent session becomes idle; up to 4 parallel subagents are shown side by side.
 
-### 💻 Busy Typing Laptop
+### 💻 Thinking → Busy Typing Laptop
 
-As soon as a session becomes busy (`session.status` + `session.execution.*`, plus a 500 ms sync fallback with OpenCode's session status store), Mochi pulls out a laptop where it is standing and starts typing:
-
-- Laptop is 11×4, held in front of the body (`position: "hold"`), so only Mochi's ears and face peek over it.
+- When a session becomes busy (`session.status` + `session.execution.*`, plus a 500 ms sync fallback with OpenCode's session status store), Mochi first enters the **thinking** frame — no laptop yet, matching the agent's initial reasoning.
+- As soon as the agent executes its **first tool / code** (`session.tool.called`), Mochi pulls out a laptop where it is standing and starts typing for the rest of the busy period.
+- Laptop is 11×4, held in front of the body, so only Mochi's ears and face peek over it.
 - Screen line is typed character by character and keyboard keys light up left-to-right (8 frames / 220 ms).
-- Stays visible for the whole busy period and disappears on idle.
-- Mochi does not jump or drop to another position when the laptop appears.
+- Disappears on idle; Mochi does not jump or drop to another position when the laptop appears.
 - Child/background sessions never hide the mascot or interrupt the laptop.
 
 ### 🎬 Animations
@@ -48,9 +46,9 @@ All self-triggered skits (tablet/pad peek-a-boo, box, PC case, bomb, fall-apart)
 
 | Prop | Description |
 |------|-------------|
-| **Typing Laptop** | 11×4, held in front while busy — automatic |
+| **Typing Laptop** | 11×4, held in front while working — automatic |
 
-Other prop definitions remain in the loader for future use but are never triggered automatically.
+The loader only ships the typing laptop; unused props and their frames were removed.
 
 ### 🖱️ Interactions
 
@@ -109,17 +107,16 @@ opencode-mascot/
 │   │   ├── ascii-renderer.tsx       # Rendering engine + animation state
 │   │   ├── mascot-loader.ts         # Built-in mascot loader (mochi)
 │   │   ├── prop-loader.ts           # Built-in props registry
-│   │   ├── celebration-bus.ts       # Module-level event bus
+│   │   ├── celebration-bus.ts       # Version notification bus
 │   │   ├── mascot-state.ts          # Shared signals
-│   │   ├── updater.ts               # npm auto-update
 │   │   └── logger.ts                # File logger
 │   ├── components/
 │   │   ├── home-mascot.tsx          # Home page Mochi
 │   │   ├── mini-mascot.tsx          # Subagent companion mini mascot
 │   │   └── sidebar-mascot.tsx       # Work page Mochi
 │   └── builtins/
-│       ├── mochi/                   # Mochi frames, effects, pad frames
-│       └── props/                   # typing-laptop, laptop, pc-case, pad, box
+│       ├── mochi/                   # Mochi frames + drag effect
+│       └── props/                   # typing-laptop only
 ```
 
 ## 🎨 Custom Characters
@@ -143,8 +140,6 @@ const myMascot: MascotPack = {
   },
   colors: { defaultFg: "#FFB6C1" },
   effects: {
-    signals: [],
-    timers: [],
     render(lines, ctx) { return lines; },
   },
 };

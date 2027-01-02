@@ -5,7 +5,7 @@
 import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@opentui/solid";
 
-export const MINI_COLOR = "#7AA2F7";
+export const MINI_COLOR = "#AEAEAE";
 
 //     0123456
 const defaultFrame = [
@@ -22,17 +22,9 @@ const blinkFrame = [
   " ▝▘ ▝▘ ",
 ];
 
-const happyFrame = [
-  " ▄   ▄ ",
-  "▐◠ ω ◠▌",
-  "▜█████▛",
-  " ▝▘ ▝▘ ",
-];
-
 const MINI_FRAMES = {
   default: defaultFrame,
   blink: blinkFrame,
-  happy: happyFrame,
 };
 
 const MINI_LAPTOP_FRAMES: string[][] = [

@@ -39,19 +39,10 @@ const sleepingFrame = [
   "   ▝▘ ▝▘   ",
 ];
 
-const scaredFrame = [
-  "  ▄  !  ▄  ",
-  " ▄▟█████▙▄ ",
-  " ▐ ⊙ △ ⊙ ▌ ",
-  "  ▜█████▛  ",
-  "   ▝▘ ▝▘   ",
-];
-
 export const frames = {
   default: defaultFrame,
   blink: blinkFrame,
   happy: happyFrame,
   thinking: thinkingFrame,
   sleeping: sleepingFrame,
-  scared: scaredFrame,
 };

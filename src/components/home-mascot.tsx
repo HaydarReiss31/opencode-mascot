@@ -4,7 +4,7 @@ import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@opentui/solid";
 import type { MascotPack } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
-import { onCelebrate, onVersion } from "../core/celebration-bus";
+import { onVersion } from "../core/celebration-bus";
 
 interface HomeMascotProps {
   mascots: Record<string, MascotPack>;
@@ -104,12 +104,6 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
 
   if (!homeListenersBound) {
     homeListenersBound = true;
-    homeUnsubs.push(onCelebrate((newVersion) => {
-      setZBoost(true);
-      homeSingletonRenderers?.[currentName()]?.celebrateUpdate(newVersion);
-      setTimeout(() => setZBoost(false), 2000);
-    }));
-
     homeUnsubs.push(onVersion((version) => {
       setZBoost(true);
       homeSingletonRenderers?.[currentName()]?.showVersion(version);
@@ -119,7 +113,6 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
 
   if (!homeStartupTriggered) {
     homeStartupTriggered = true;
-    renderers[currentName()].setCharacterHidden(false);
     renderers[currentName()].setProp(null);
     renderers[currentName()].scatterIn();
   }

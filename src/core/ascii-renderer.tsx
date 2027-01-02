@@ -2,10 +2,10 @@
 
 import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@opentui/solid";
-import type { MascotPack, MascotState, EffectTimerCtx, EffectRenderCtx, PropPack, PropPosition } from "./types";
+import type { MascotPack, MascotState, EffectRenderCtx, PropPack } from "./types";
 import { getProp as getBuiltinProp } from "./prop-loader";
 import { log } from "./logger";
-import { mascotVisible, isSubagentActive } from "./mascot-state";
+import { mascotVisible } from "./mascot-state";
 
 const SUPERSCRIPT: Record<string, string> = {
   "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
@@ -22,7 +22,6 @@ const STATE_TO_FRAME: Record<MascotState, string> = {
   happy: "happy",
   thinking: "thinking",
   sleeping: "sleeping",
-  scared: "scared",
 };
 
 const DEFAULT_ANIM = {
@@ -50,32 +49,16 @@ function getFrameLines(pack: MascotPack, frameName: string): string[] {
 export function createAnimatedRenderer(pack: MascotPack): {
   element: () => JSX.Element;
   propElement: () => JSX.Element | null;
-  secondaryPropElement: () => JSX.Element | null;
-  getPropPosition: () => PropPosition | null;
-  getCharacterHidden: () => boolean;
   getState: () => MascotState;
   setState: (s: MascotState) => void;
   toggleWalk: () => void;
   setDragging: (v: boolean) => void;
-  setCharacterHidden: (v: boolean) => void;
-  celebrateUpdate: (newVersion: string) => void;
-  bounce: () => void;
-  bounceSafe: () => void;
   showVersion: (version: string) => void;
+  bounce: () => void;
   scatterIn: () => void;
-  explode: () => void;
-  fallApart: () => void;
   setProp: (prop: PropPack | null) => void;
-  clearProp: () => void;
-  setSecondaryProp: (prop: PropPack | null) => void;
   getProp: () => PropPack | null;
-  getSecondaryProp: () => PropPack | null;
   setBusyTypingSuppressed: (v: boolean) => void;
-  getBusyTypingSuppressed: () => boolean;
-  // syncPropFromRenderer: 切形象时从旧形象复制 prop 状态（不 randomize propPosition）
-  syncPropFromRenderer: (src: { getProp: () => PropPack | null; getPropPosition: () => PropPosition | null }) => void;
-  syncSecondaryPropFromRenderer: (src: { getSecondaryProp: () => PropPack | null }) => void;
-  setExtra: (name: string, value: unknown) => void;
   stopAllAnimTimers: () => void;
   destroy: () => void;
 } {
@@ -90,30 +73,19 @@ export function createAnimatedRenderer(pack: MascotPack): {
   const [jumpOffset, setJumpOffset] = createSignal(0);
   const [walkEnabled, setWalkEnabled] = createSignal(anim.walkEnabled ?? true);
   const [dragging, setDraggingSignal] = createSignal(false);
-  const [celebrate, setCelebrate] = createSignal<{ text: string; count: number } | null>(null);
   const [versionMsg, setVersionMsg] = createSignal<string | null>(null);
   const [dragMsg, setDragMsg] = createSignal<string | null>(null);
   const [zzz, setZzz] = createSignal<string | null>(null);
-  const [bomb, setBomb] = createSignal<{ fuse: string; count: string } | null>(null);
   const [scatter, setScatter] = createSignal<{ dx: number; dy: number }[] | null>(null);
   const [activeProp, setActiveProp] = createSignal<PropPack | null>(null);
-  const [secondaryProp, setSecondaryPropSignal] = createSignal<PropPack | null>(null);
-  const [characterHidden, setCharacterHiddenSignal] = createSignal(false);
   const [propFrameIdx, setPropFrameIdx] = createSignal(0);
-  const [propPosition, setPropPosition] = createSignal<PropPosition | null>(null);
-  const [secondaryPropFrameIdx, setSecondaryPropFrameIdx] = createSignal(0);
 
   let propTimer: ReturnType<typeof setInterval> | null = null;
-  let secondaryPropTimer: ReturnType<typeof setInterval> | null = null;
   let dragMsgTimer: ReturnType<typeof setInterval> | null = null;
   let zzzTimer: ReturnType<typeof setInterval> | null = null;
   let scatterTimer: ReturnType<typeof setInterval> | null = null;
-  let bombTimer: ReturnType<typeof setTimeout> | null = null;
-  let explodeTimer: ReturnType<typeof setTimeout> | null = null;
   let bounceTimers: ReturnType<typeof setTimeout>[] = [];
-  let celebrateTimers: ReturnType<typeof setTimeout>[] = [];
   let versionTimer: ReturnType<typeof setTimeout> | null = null;
-  let fallTimers: ReturnType<typeof setTimeout>[] = [];
 
   const stopDragMsg = () => {
     if (dragMsgTimer) { clearInterval(dragMsgTimer); dragMsgTimer = null; }
@@ -123,14 +95,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     bounceTimers.forEach(t => { clearTimeout(t); });
     bounceTimers = [];
   };
-  const stopFall = () => {
-    fallTimers.forEach(t => { clearTimeout(t); });
-    fallTimers = [];
-  };
-  const stopCelebrate = () => {
-    celebrateTimers.forEach(t => { clearTimeout(t); });
-    celebrateTimers = [];
-  };
   const stopVersion = () => {
     if (versionTimer) { clearTimeout(versionTimer); versionTimer = null; }
     setVersionMsg(null);
@@ -139,21 +103,12 @@ export function createAnimatedRenderer(pack: MascotPack): {
     if (scatterTimer) { clearInterval(scatterTimer); scatterTimer = null; }
     setScatter(null);
   };
-  const stopBomb = () => {
-    if (bombTimer) { clearTimeout(bombTimer); bombTimer = null; }
-    if (explodeTimer) { clearTimeout(explodeTimer); explodeTimer = null; }
-    setBomb(null);
-  };
   const stopPropTimer = () => {
     if (propTimer) { clearInterval(propTimer); propTimer = null; }
-  };
-  const stopSecondaryPropTimer = () => {
-    if (secondaryPropTimer) { clearInterval(secondaryPropTimer); secondaryPropTimer = null; }
   };
 
   const stopAllAnimations = () => {
     stopBounce();
-    stopCelebrate();
     stopVersion();
     setJumpOffset(0);
   };
@@ -174,36 +129,13 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
   resetIdleSleep();
 
-  // ─── Extra signals from pack effects ───
-  const extraSignals = new Map<string, [() => unknown, (v: unknown) => void]>();
-  if (effects?.signals) {
-    for (const sig of effects.signals) {
-      const [get, set] = createSignal(sig.initial);
-      extraSignals.set(sig.name, [get, set]);
-    }
-  }
-
-  const getExtra = (name: string): unknown => extraSignals.get(name)?.[0]() ?? null;
-  const setExtra = (name: string, value: unknown) => extraSignals.get(name)?.[1](value);
-
-  const timerCtx: EffectTimerCtx = {
-    get: getExtra,
-    set: setExtra,
-    get state() { return currentState(); },
-    get frameOverride() { return frameOverride(); },
-    setFrameOverride: (name) => setFrameOverride(name),
-  };
-
-  // effect timer 临时禁用，timerCtx 保留供未来恢复
-  void timerCtx;
-
   // ─── Built-in timers ───
 
   // 1. Blink
   const hasBlink = (pack.frames as Record<string, string[] | undefined>)["blink"] !== undefined;
 
   const blinkTimer = setInterval(() => {
-    if (!mascotVisible() || isSubagentActive()) return;
+    if (!mascotVisible()) return;
     if (currentState() !== "sleeping" && Math.random() < anim.blinkChance && hasBlink) {
       setFrameOverride("blink");
       setTimeout(() => setFrameOverride(null), 150);
@@ -216,7 +148,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   );
 
   const expressionTimer = setInterval(() => {
-    if (!mascotVisible() || isSubagentActive()) return;
+    if (!mascotVisible()) return;
     if (currentState() === "idle" && !frameOverride()) {
       const pick = availableExpressions[Math.floor(Math.random() * availableExpressions.length)];
       if (pick) {
@@ -228,7 +160,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
   // 3. Breathing
   const breathTimer = setInterval(() => {
-    if (!mascotVisible() || isSubagentActive()) return;
+    if (!mascotVisible()) return;
     if (currentState() === "idle") {
       setBreathPhase((v) => !v);
     }
@@ -243,7 +175,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     if (walkInterval || !walkEnabled()) return;
     walkStep = 0;
     walkInterval = setInterval(() => {
-      if (!mascotVisible() || isSubagentActive()) return;
+      if (!mascotVisible()) return;
       if (currentState() !== "idle") {
         stopWalk();
         return;
@@ -304,31 +236,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
   jumpTimeout = scheduleNextJump();
 
-  // ─── Pack-defined effect timers（临时禁用：WASM abort 穿透 try-catch）───
-  // 堆栈铁证 mochi/index.ts → ascii-renderer.tsx，try-catch 兜不住 WASM abort。
-  // isSubagentActive 守卫也拦不住（session.created 可能晚于 session.status）。
-  // 止血：完全禁用 effect timer。丢 ahogeAlt/stompActive/bubbleIdx 细节动画，
-  // frame 切换（currentState signal）仍工作，主要状态动画不丢。
-  const effectTimers: ReturnType<typeof setInterval>[] = [];
-  // if (effects?.timers) {
-  //   for (const t of effects.timers) {
-  //     let timerId: ReturnType<typeof setInterval>;
-  //     timerId = setInterval(() => {
-  //       if (!mascotVisible() || isSubagentActive()) return;
-  //       if (isSubagentActive()) return;
-  //       try {
-  //         t.update(timerCtx);
-  //       } catch (e) {
-  //         log("ERROR", `effect timer crashed (interval=${t.interval}), self-clearing: ${e}`);
-  //         clearInterval(timerId);
-  //       }
-  //     }, t.interval);
-  //     effectTimers.push(timerId);
-  //   }
-  // }
-
-  resetIdleSleep();
-
   // ─── Performance guardrail ───
   let perfSlowStreak = 0;
   const PERF_SLOW_MS = 100;
@@ -337,7 +244,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   // 内存采样：每2秒记录heapUsed，卡死时日志有增长曲线
   let memLastLogged = 0;
   const memSampleTimer = setInterval(() => {
-    if (!mascotVisible() || isSubagentActive()) return;
+    if (!mascotVisible()) return;
     const mu = process.memoryUsage();
     const heapMB = Math.round(mu.heapUsed / 1024 / 1024);
     const delta = heapMB - memLastLogged;
@@ -348,7 +255,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   }, 2000);
 
   const perfGuardTimer = setInterval(() => {
-    if (!mascotVisible() || isSubagentActive()) return;
+    if (!mascotVisible()) return;
     if (Date.now() - perfStart < 5000) return; // 5s warmup
     const t0 = Date.now();
     const frameName = frameOverride() ?? STATE_TO_FRAME[currentState()] ?? "default";
@@ -360,7 +267,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
         breathPhase: breathPhase(),
         jumpOffset: jumpOffset(),
         dragging: dragging(),
-        get: getExtra,
       });
     }
     const elapsed = Date.now() - t0;
@@ -375,17 +281,13 @@ export function createAnimatedRenderer(pack: MascotPack): {
   }, 1000);
 
   // ─── Cleanup ───
-  // 单例设计：onCleanup不清持续timer（v0.8.3设计），跨重挂载保持
+  // 单例设计：onCleanup不清持续timer，跨重挂载保持
   // 只清一次性效果timer + session级动画timer
   onCleanup(() => {
     stopDragMsg();
     stopBounce();
-    stopCelebrate();
     stopVersion();
     stopScatter();
-    stopFall();
-    stopBomb();
-    stopSecondaryPropTimer();
     stopPropTimer();
     stopWalk();
     if (zzzTimer) { clearInterval(zzzTimer); zzzTimer = null; }
@@ -395,12 +297,8 @@ export function createAnimatedRenderer(pack: MascotPack): {
   const destroy = () => {
     stopDragMsg();
     stopBounce();
-    stopCelebrate();
     stopVersion();
     stopScatter();
-    stopFall();
-    stopBomb();
-    stopSecondaryPropTimer();
     stopPropTimer();
     stopWalk();
     if (zzzTimer) { clearInterval(zzzTimer); zzzTimer = null; }
@@ -412,7 +310,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     if (jumpTimeout) clearTimeout(jumpTimeout);
     if (perfGuardTimer) clearInterval(perfGuardTimer);
     if (memSampleTimer) clearInterval(memSampleTimer);
-    for (const t of effectTimers) clearInterval(t);
   };
 
   // ─── Render ───
@@ -423,19 +320,11 @@ export function createAnimatedRenderer(pack: MascotPack): {
     frameOverride();
     currentState();
     dragging();
-    celebrate();
     dragMsg();
     zzz();
     scatter();
-    bomb();
     versionMsg();
-    characterHidden();
     activeProp();
-    propPosition();
-
-    for (const [, [get]] of extraSignals) {
-      get();
-    }
 
     const frameName = frameOverride() ?? STATE_TO_FRAME[currentState()] ?? "default";
     const rawLines = getFrameLines(pack, frameName);
@@ -444,10 +333,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     const width = rawLines[0]?.length ?? 10;
     const blank = " ".repeat(width);
 
-    const hideForProp = propPosition() === "front";
-    let lines: string[] = (characterHidden() || hideForProp)
-      ? rawLines.map(() => blank)
-      : rawLines.map((line, i) => {
+    let lines: string[] = rawLines.map((line, i) => {
       if (!breathPhase()) {
         if (i === 0) return blank;
         return rawLines[i - 1];
@@ -456,36 +342,26 @@ export function createAnimatedRenderer(pack: MascotPack): {
     });
 
     if (effects?.render) {
-        const renderCtx: EffectRenderCtx = {
-          state: currentState(),
-          frameName,
-          breathPhase: breathPhase(),
-          jumpOffset: jumpOffset(),
-          dragging: dragging(),
-          get: getExtra,
-        };
+      const renderCtx: EffectRenderCtx = {
+        state: currentState(),
+        frameName,
+        breathPhase: breathPhase(),
+        jumpOffset: jumpOffset(),
+        dragging: dragging(),
+      };
       lines = effects.render(lines, renderCtx);
     }
 
     const top = jumpOffset();
     const left = offset > 0 ? offset : 0;
-    const cel = celebrate();
     const dm = dragMsg();
     const sc = scatter();
 
     return (
       <box flexDirection="column" alignItems="flex-start" left={left} top={top}>
-        {cel ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{cel.text}</text></box> : null}
         {dm ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{dm}</text></box> : null}
         {zzz() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{zzz()}</text></box> : null}
         {versionMsg() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{versionMsg()}</text></box> : null}
-        {bomb() ? (
-          <box position="absolute" top={-2} left={3}>
-            <text selectable={false} fg={fg}>{bomb()!.fuse}↘</text>
-            <text selectable={false} fg={fg}>{"  ◉"}</text>
-            {bomb()!.count ? <text selectable={false} fg={fg}>{bomb()!.count}</text> : null}
-          </box>
-        ) : null}
         {lines.map((line: string, i: number) => (
           <text selectable={false} fg={fg} left={sc?.[i]?.dx ?? 0} top={sc?.[i]?.dy ?? 0}>{line}</text>
         ))}
@@ -497,7 +373,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     activeProp();
     propFrameIdx();
     const prop = activeProp();
-    log("DEBUG", `propElement called packName=${pack.name} prop=${prop?.name ?? 'null'}`);
     if (!prop) return null;
 
     const propFramesRaw = Array.isArray(prop.frames[0])
@@ -514,29 +389,8 @@ export function createAnimatedRenderer(pack: MascotPack): {
     );
   };
 
-  const secondaryPropElement = () => {
-    secondaryProp();
-    secondaryPropFrameIdx();
-    const prop = secondaryProp();
-    log("DEBUG", `secondaryPropElement called packName=${pack.name} prop=${prop?.name ?? 'null'}`);
-    if (!prop) return null;
-
-    const propFramesRaw = Array.isArray(prop.frames[0])
-      ? (prop.frames as string[][])
-      : [prop.frames as string[]];
-    const propLines = propFramesRaw[secondaryPropFrameIdx() % propFramesRaw.length] ?? propFramesRaw[0];
-
-    return (
-      <box flexDirection="column" alignItems="flex-start">
-        {propLines.map((line: string) => (
-          <text selectable={false} fg={fg}>{line}</text>
-        ))}
-      </box>
-    );
-  };
-
   // ─── State control ───
-  // busy 状态默认自动出现手持笔记本（除非被彩蛋/切换流程显式抑制）
+  // busy 状态默认自动出现手持笔记本（除非被显式抑制）
   let typingSuppressed = false;
   const getTypingProp = () => getBuiltinProp("typing-laptop") ?? null;
 
@@ -588,10 +442,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }
   };
 
-  const setCharacterHidden = (v: boolean) => {
-    setCharacterHiddenSignal(v);
-  };
-
   const setDragging = (v: boolean) => {
     setDraggingSignal(v);
     if (v) {
@@ -610,36 +460,8 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }
   };
 
-  // 连续跳跃 + 吐火星文泡泡庆祝更新成功
-  const celebrateUpdate = (newVersion: string) => {
-    const bubbles = ["ᵘᵖ~", "ⁿᵉʷ!", "ʸᵉ~", "ᵍᵒ~", "ᵒᵏ~"];
-    stopAllAnimations();
-    setState("happy");
-    setFrameOverride("happy");
-
-    let step = 0;
-    const JUMPS = 3;
-    const tick = () => {
-      if (step >= JUMPS) {
-        setJumpOffset(0);
-        setCelebrate(null);
-        setFrameOverride(null);
-        setState("idle");
-        celebrateTimers = [];
-        return;
-      }
-      setJumpOffset(step % 2 === 0 ? -2 : 0);
-      const word = bubbles[Math.floor(Math.random() * bubbles.length)];
-      setCelebrate({ text: `${word} ᵘᵖ→${toSuperscript(newVersion)}`, count: step });
-      step++;
-      celebrateTimers.push(setTimeout(tick, 600));
-    };
-    tick();
-  };
-
   const bounce = () => {
     stopBounce();
-    stopCelebrate();
     if (currentState() === "sleeping") setState("idle");
     setJumpOffset(-3);
     bounceTimers.push(setTimeout(() => setJumpOffset(-2), 150));
@@ -648,32 +470,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
       setJumpOffset(0);
       bounceTimers = [];
     }, 450));
-  };
-
-  const bounceSafe = () => {
-    stopBounce();
-    stopCelebrate();
-    if (currentState() === "sleeping") setState("idle");
-    setJumpOffset(-3);
-    bounceTimers.push(setTimeout(() => setJumpOffset(-2), 150));
-    bounceTimers.push(setTimeout(() => setJumpOffset(-1), 300));
-    bounceTimers.push(setTimeout(() => {
-      setJumpOffset(0);
-      bounceTimers = [];
-    }, 450));
-  };
-
-  const fallApart = () => {
-    const lineCount = getFrameLines(pack, "default").length;
-    const offsets = Array.from({ length: lineCount }, (_, i) => ({
-      dx: Math.floor((Math.random() - 0.3) * 20),
-      dy: i === 0 ? 2 : Math.floor(Math.random() * 3) + 1,
-    }));
-    setScatter(offsets);
-    fallTimers.push(setTimeout(() => {
-      scatterIn();
-      fallTimers = [];
-    }, 1500));
   };
 
   const showVersion = (version: string) => {
@@ -708,68 +504,19 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }, 80);
   };
 
-  const explode = () => {
-    stopBomb();
-    stopScatter();
-    setFrameOverride("thinking");
-    setBomb({ fuse: "✦", count: "³·" });
-
-    let fuseAlt = false;
-    const fuseTimer = setInterval(() => {
-      fuseAlt = !fuseAlt;
-      setBomb({ fuse: fuseAlt ? "✦" : "◌", count: "³·" });
-    }, 400);
-
-    bombTimer = setTimeout(() => {
-      clearInterval(fuseTimer);
-      setBomb({ fuse: fuseAlt ? "✦" : "◌", count: "²·" });
-      bombTimer = setTimeout(() => {
-        clearInterval(fuseTimer);
-        setBomb({ fuse: fuseAlt ? "✦" : "◌", count: "¹·" });
-        bombTimer = setTimeout(() => {
-          clearInterval(fuseTimer);
-          setBomb(null);
-          setFrameOverride(null);
-          const lineCount = getFrameLines(pack, "default").length;
-          const offsets = Array.from({ length: lineCount }, () => ({
-            dx: Math.floor((Math.random() - 0.5) * 30),
-            dy: Math.floor((Math.random() - 0.5) * 15),
-          }));
-          setScatter(offsets);
-          setCelebrate({ text: "ᵇᵒᵒᵐ~💥", count: 0 });
-          explodeTimer = setTimeout(() => {
-            setCelebrate(null);
-            scatterIn();
-          }, 1200);
-        }, 700);
-      }, 700);
-    }, 700);
-  };
-
   const applyProp = (prop: PropPack | null) => {
     log("DEBUG", `setProp name=${prop?.name ?? 'null'} packName=${pack.name}`);
     setActiveProp(prop);
     setPropFrameIdx(0);
     if (prop) {
-      const pos: PropPosition = prop.position === 'random'
-        ? (Math.random() < 0.5 ? 'side-left' : 'side-right')
-        : prop.position;
-      setPropPosition(pos);
       stopPropTimer();
       if (Array.isArray(prop.frames[0]) && prop.frameInterval) {
         const totalFrames = (prop.frames as string[][]).length;
-        const randomize = prop.name === "laptop";
         propTimer = setInterval(() => {
-          if (isSubagentActive()) return;
-          if (randomize) {
-            setPropFrameIdx(Math.floor(Math.random() * totalFrames));
-          } else {
-            setPropFrameIdx((idx) => (idx + 1) % totalFrames);
-          }
+          setPropFrameIdx((idx) => (idx + 1) % totalFrames);
         }, prop.frameInterval);
       }
     } else {
-      setPropPosition(null);
       stopPropTimer();
     }
   };
@@ -785,8 +532,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     applyProp(prop);
   };
 
-  const clearProp = () => applyProp(null);
-
   const setBusyTypingSuppressed = (v: boolean) => {
     typingSuppressed = v;
     if (v) {
@@ -797,73 +542,22 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }
   };
 
-  const getBusyTypingSuppressed = () => typingSuppressed;
-
-  const setSecondaryProp = (prop: PropPack | null) => {
-    log("DEBUG", `setSecondaryProp name=${prop?.name ?? 'null'} packName=${pack.name}`);
-    setSecondaryPropSignal(prop);
-    setSecondaryPropFrameIdx(0);
-    stopSecondaryPropTimer();
-    if (prop && Array.isArray(prop.frames[0]) && prop.frameInterval) {
-      const totalFrames = (prop.frames as string[][]).length;
-      const randomize = prop.name === "laptop";
-      secondaryPropTimer = setInterval(() => {
-        if (isSubagentActive()) return;
-        if (randomize) {
-          setSecondaryPropFrameIdx(Math.floor(Math.random() * totalFrames));
-        } else {
-          setSecondaryPropFrameIdx((idx) => (idx + 1) % totalFrames);
-        }
-      }, prop.frameInterval);
-    }
-  };
-
-  const getSecondaryProp = () => secondaryProp();
-
   const getProp = () => activeProp();
 
-  const syncPropFromRenderer = (src: { getProp: () => PropPack | null; getPropPosition: () => PropPosition | null }) => {
-    const prop = src.getProp();
-    const pos = src.getPropPosition();
-    stopPropTimer();
-    setActiveProp(prop);
-    if (prop && pos) {
-      setPropPosition(pos);
-      setPropFrameIdx(0);
-      if (Array.isArray(prop.frames[0]) && prop.frameInterval) {
-        const totalFrames = (prop.frames as string[][]).length;
-        const randomize = prop.name === "laptop";
-        propTimer = setInterval(() => {
-          if (randomize) {
-            setPropFrameIdx(Math.floor(Math.random() * totalFrames));
-          } else {
-            setPropFrameIdx((idx) => (idx + 1) % totalFrames);
-          }
-        }, prop.frameInterval);
-      }
-    } else {
-      setPropPosition(null);
-    }
+  return {
+    element,
+    propElement,
+    getState: currentState,
+    setState,
+    toggleWalk,
+    setDragging,
+    showVersion,
+    bounce,
+    scatterIn,
+    setProp,
+    getProp,
+    setBusyTypingSuppressed,
+    stopAllAnimTimers: stopAllAnimations,
+    destroy,
   };
-
-  const syncSecondaryPropFromRenderer = (src: { getSecondaryProp: () => PropPack | null }) => {
-    const prop = src.getSecondaryProp();
-    stopSecondaryPropTimer();
-    setSecondaryPropSignal(prop);
-    setSecondaryPropFrameIdx(0);
-    if (prop && Array.isArray(prop.frames[0]) && prop.frameInterval) {
-      const totalFrames = (prop.frames as string[][]).length;
-      const randomize = prop.name === "laptop";
-      secondaryPropTimer = setInterval(() => {
-        if (isSubagentActive()) return;
-        if (randomize) {
-          setSecondaryPropFrameIdx(Math.floor(Math.random() * totalFrames));
-        } else {
-          setSecondaryPropFrameIdx((idx) => (idx + 1) % totalFrames);
-        }
-      }, prop.frameInterval);
-    }
-  };
-
-  return { element, propElement, secondaryPropElement, getPropPosition: () => propPosition(), getCharacterHidden: () => characterHidden(), getState: currentState, setState, toggleWalk, setDragging, setCharacterHidden, celebrateUpdate, bounce, bounceSafe, showVersion, scatterIn, explode, fallApart, setProp, clearProp, getProp, setSecondaryProp, getSecondaryProp, setBusyTypingSuppressed, getBusyTypingSuppressed, syncPropFromRenderer, syncSecondaryPropFromRenderer, setExtra, stopAllAnimTimers: stopAllAnimations, destroy };
 }

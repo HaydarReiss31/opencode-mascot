@@ -1,13 +1,7 @@
 /**
- * Expression frame names available for a mascot.
- * All are optional except "default".
- */
-export type ExpressionName = 'default' | 'blink' | 'happy' | 'thinking' | 'busy' | 'sleeping';
-
-/**
  * Current state of the mascot, determines which expression is shown.
  */
-export type MascotState = 'idle' | 'busy' | 'thinking' | 'sleeping' | 'happy' | 'scared';
+export type MascotState = 'idle' | 'busy' | 'thinking' | 'sleeping' | 'happy';
 
 /**
  * Animation timing configuration with sensible defaults.
@@ -28,41 +22,6 @@ export interface AnimationConfig {
 // ─── Effect system types ───
 
 /**
- * A single extra signal managed by the effect system.
- * The renderer creates a Solid signal for each and exposes get/set to timers and render.
- */
-export interface SignalDef {
-  name: string;
-  initial: unknown;
-}
-
-/**
- * Timer context passed to EffectTimer.update().
- */
-export interface EffectTimerCtx {
-  /** Read an extra signal by name */
-  get: (name: string) => unknown;
-  /** Write an extra signal by name */
-  set: (name: string, value: unknown) => void;
-  /** Current mascot state */
-  state: MascotState;
-  /** Current frame override (null = use state mapping) */
-  frameOverride: string | null;
-  /** Override the displayed frame */
-  setFrameOverride: (name: string | null) => void;
-}
-
-/**
- * A recurring timer that updates extra signals.
- */
-export interface EffectTimer {
-  /** Interval in ms */
-  interval: number;
-  /** Called on each tick */
-  update: (ctx: EffectTimerCtx) => void;
-}
-
-/**
  * Context passed to EffectRenderFn.
  */
 export interface EffectRenderCtx {
@@ -71,7 +30,6 @@ export interface EffectRenderCtx {
   breathPhase: boolean;
   jumpOffset: number;
   dragging: boolean;
-  get: (name: string) => unknown;
 }
 
 /**
@@ -81,15 +39,10 @@ export interface EffectRenderCtx {
 export type EffectRenderFn = (lines: string[], ctx: EffectRenderCtx) => string[];
 
 /**
- * Effect bundle: extra signals, timers, and render function.
- * Packs use this to define mascot-specific animations.
+ * Effect bundle for pack-specific visual touches.
  */
 export interface MascotEffects {
-  /** Extra signals (name → initial value) */
-  signals?: SignalDef[];
-  /** Recurring timers that drive signal changes */
-  timers?: EffectTimer[];
-  /** Render hook — modify lines based on signals */
+  /** Render hook — modify lines based on state/signals */
   render: EffectRenderFn;
 }
 
@@ -112,7 +65,6 @@ export interface MascotPack {
     blink?: string[];
     happy?: string[];
     thinking?: string[];
-    busy?: string[];
     sleeping?: string[];
   };
 
@@ -123,17 +75,11 @@ export interface MascotPack {
 
   animations?: AnimationConfig;
 
-  /** Mascot-specific animation effects (timers + render) */
+  /** Mascot-specific render effects */
   effects?: MascotEffects;
 }
 
 // ─── Prop system types ───
-
-/** 道具触发条件 */
-export type PropTrigger = 'busy' | 'idle' | 'startup' | 'random';
-
-/** 道具渲染位置 */
-export type PropPosition = 'side-left' | 'side-right' | 'front' | 'hold' | 'random';
 
 /** 道具包定义 */
 export interface PropPack {
@@ -142,10 +88,4 @@ export interface PropPack {
   frames: string[] | string[][];
   /** 多帧动画时的帧切换间隔ms，默认 800 */
   frameInterval?: number;
-  /** 触发条件 */
-  trigger: PropTrigger;
-  /** 默认渲染位置 */
-  position: PropPosition;
-  /** 同trigger多个道具时按权重随机挑选，默认 1 */
-  weight?: number;
 }

@@ -8,8 +8,6 @@ import { loadAllMascots } from "./src/core/mascot-loader"
 import {
   SidebarMascot,
   stopMascotEffects,
-  restoreMascotPosition,
-  resetLastBusySessionId,
   resumeBusyState,
   resetSingletonRenderers,
   toggleMascotWalk,
@@ -20,13 +18,12 @@ import {
   showHomeMascotPosition,
   resetHomeMascot,
 } from "./src/components/home-mascot"
-import { emitVersion, emitScatter } from "./src/core/celebration-bus"
+import { emitVersion } from "./src/core/celebration-bus"
 import {
   mascotVisible,
   setMascotVisible,
   forceSidebarRebuild,
   setForceSidebarRebuild,
-  isSubagentActive,
 } from "./src/core/mascot-state"
 import { log } from "./src/core/logger"
 
@@ -50,7 +47,7 @@ export default Plugin.define({
     const unsubSidebar = context.ui.slot({
       append: "sidebar.content",
       render: (slotProps) => (
-        <Show when={mascotVisible() && !isSubagentActive()}>
+        <Show when={mascotVisible()}>
           <Show when={forceSidebarRebuild() + 1} keyed>
             {(_) => (
               <SidebarMascot
@@ -94,9 +91,7 @@ export default Plugin.define({
               setMascotVisible(true)
               showHomeMascotPosition()
               setForceSidebarRebuild(forceSidebarRebuild() + 1)
-              resetLastBusySessionId()
               resumeBusyState()
-              restoreMascotPosition()
             }
             context.ui.toast.show({ message: `Mascot ${next ? "ON" : "OFF"}` })
           },
@@ -115,11 +110,9 @@ export default Plugin.define({
       ],
     }))
 
-    const scatterTimer = setTimeout(() => emitScatter(), 100)
     const versionTimer = setTimeout(() => emitVersion(pluginVersion), 2000)
 
     return () => {
-      clearTimeout(scatterTimer)
       clearTimeout(versionTimer)
       unsubSidebar()
       unsubHome()
