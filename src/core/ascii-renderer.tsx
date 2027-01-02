@@ -4,6 +4,7 @@ import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@opentui/solid";
 import type { MascotPack, MascotState, EffectTimerCtx, EffectRenderCtx, PropPack, PropPosition } from "./types";
 import { emitPropShow } from "./celebration-bus";
+import { getProp as getBuiltinProp } from "./prop-loader";
 import { log } from "./logger";
 import { mascotVisible, isSubagentActive } from "./mascot-state";
 
@@ -67,9 +68,12 @@ export function createAnimatedRenderer(pack: MascotPack): {
   explode: () => void;
   fallApart: () => void;
   setProp: (prop: PropPack | null) => void;
+  clearProp: () => void;
   setSecondaryProp: (prop: PropPack | null) => void;
   getProp: () => PropPack | null;
   getSecondaryProp: () => PropPack | null;
+  setBusyTypingSuppressed: (v: boolean) => void;
+  getBusyTypingSuppressed: () => boolean;
   // syncPropFromRenderer: 切形象时从旧形象复制 prop 状态（不 randomize propPosition）
   syncPropFromRenderer: (src: { getProp: () => PropPack | null; getPropPosition: () => PropPosition | null }) => void;
   syncSecondaryPropFromRenderer: (src: { getSecondaryProp: () => PropPack | null }) => void;
@@ -626,10 +630,23 @@ export function createAnimatedRenderer(pack: MascotPack): {
   };
 
   // ─── State control ───
+  // busy 状态默认自动出现手持笔记本（除非被彩蛋/切换流程显式抑制）
+  let typingSuppressed = false;
+  const getTypingProp = () => getBuiltinProp("typing-laptop") ?? null;
+
   const setState = (s: MascotState) => {
     setCurrentState(s);
     setBreathPhase(true);
     resetIdleSleep();
+
+    if (s === "busy") {
+      if (!activeProp() && !typingSuppressed) {
+        const tp = getTypingProp();
+        if (tp) applyProp(tp);
+      }
+    } else if (activeProp()?.name === "typing-laptop") {
+      applyProp(null);
+    }
 
     if (s !== "idle") {
       stopWalk();
@@ -848,7 +865,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }, 700);
   };
 
-  const setProp = (prop: PropPack | null) => {
+  const applyProp = (prop: PropPack | null) => {
     log("DEBUG", `setProp name=${prop?.name ?? 'null'} packName=${pack.name}`);
     setActiveProp(prop);
     setPropFrameIdx(0);
@@ -875,6 +892,31 @@ export function createAnimatedRenderer(pack: MascotPack): {
       stopPropTimer();
     }
   };
+
+  const setProp = (prop: PropPack | null) => {
+    if (prop === null && currentState() === "busy" && !typingSuppressed) {
+      const tp = getTypingProp();
+      if (tp) {
+        applyProp(tp);
+        return;
+      }
+    }
+    applyProp(prop);
+  };
+
+  const clearProp = () => applyProp(null);
+
+  const setBusyTypingSuppressed = (v: boolean) => {
+    typingSuppressed = v;
+    if (v) {
+      if (activeProp()?.name === "typing-laptop") applyProp(null);
+    } else if (currentState() === "busy" && !activeProp()) {
+      const tp = getTypingProp();
+      if (tp) applyProp(tp);
+    }
+  };
+
+  const getBusyTypingSuppressed = () => typingSuppressed;
 
   const setSecondaryProp = (prop: PropPack | null) => {
     log("DEBUG", `setSecondaryProp name=${prop?.name ?? 'null'} packName=${pack.name}`);
@@ -942,5 +984,5 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }
   };
 
-  return { element, propElement, secondaryPropElement, getPropPosition: () => propPosition(), getCharacterHidden: () => characterHidden(), getState: currentState, setState, toggleWalk, setDragging, setCharacterHidden, celebrateUpdate, bounce, bounceSafe, showVersion, scatterIn, explode, fallApart, setProp, getProp, setSecondaryProp, getSecondaryProp, syncPropFromRenderer, syncSecondaryPropFromRenderer, setExtra, stopAllAnimTimers: stopAllAnimations, destroy };
+  return { element, propElement, secondaryPropElement, getPropPosition: () => propPosition(), getCharacterHidden: () => characterHidden(), getState: currentState, setState, toggleWalk, setDragging, setCharacterHidden, celebrateUpdate, bounce, bounceSafe, showVersion, scatterIn, explode, fallApart, setProp, clearProp, getProp, setSecondaryProp, getSecondaryProp, setBusyTypingSuppressed, getBusyTypingSuppressed, syncPropFromRenderer, syncSecondaryPropFromRenderer, setExtra, stopAllAnimTimers: stopAllAnimations, destroy };
 }

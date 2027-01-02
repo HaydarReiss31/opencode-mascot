@@ -133,7 +133,7 @@ export interface MascotPack {
 export type PropTrigger = 'busy' | 'idle' | 'startup' | 'random';
 
 /** 道具渲染位置 */
-export type PropPosition = 'side-left' | 'side-right' | 'front' | 'random';
+export type PropPosition = 'side-left' | 'side-right' | 'front' | 'hold' | 'random';
 
 /** 道具包定义 */
 export interface PropPack {

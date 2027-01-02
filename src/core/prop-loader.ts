@@ -1,5 +1,6 @@
 import type { PropPack, PropTrigger } from "./types";
 import { laptopProp } from "../builtins/props/laptop";
+import { typingLaptopProp } from "../builtins/props/typing-laptop";
 import { padProp } from "../builtins/props/pad";
 import { boxProp } from "../builtins/props/box";
 import { pcCaseProp } from "../builtins/props/pc-case";
@@ -8,6 +9,7 @@ import { pcCaseBlackProp } from "../builtins/props/pc-case-black";
 
 const BUILTIN_PROPS: Record<string, PropPack> = {
   laptop: laptopProp,
+  "typing-laptop": typingLaptopProp,
   pad: padProp,
   box: boxProp,
   "pc-case": pcCaseProp,

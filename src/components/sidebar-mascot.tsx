@@ -201,7 +201,10 @@ const startBusyPacing = () => {
   busyPacingTimer = setInterval(() => {
     if (isSubagentActive()) return;
     const prop = singletonRenderers?.[globalCurrentName()]?.getProp();
-    if (prop && prop.position === "front") return;
+    if (prop && (prop.position === "front" || prop.position === "hold")) {
+      setGlobalPacingX(0);
+      return;
+    }
     phaseTimer += 100;
     if (walking) {
       if (phaseTimer >= 3000) {
@@ -361,13 +364,17 @@ export const stopPhaseMachine = () => {
   setGlobalOnMachine(false);
   const r = singletonRenderers?.[globalCurrentName()];
   if (r) {
+    r.setBusyTypingSuppressed(false);
     r.setProp(null);
     r.setSecondaryProp(null);
     r.setCharacterHidden(false);
     r.stopAllAnimTimers();
   }
   for (const name in singletonRenderers) {
-    if (name !== globalCurrentName()) singletonRenderers[name].stopAllAnimTimers();
+    if (name !== globalCurrentName()) {
+      singletonRenderers[name].setBusyTypingSuppressed(false);
+      singletonRenderers[name].stopAllAnimTimers();
+    }
   }
   currentPhase = 0;
   phaseMode = "none";
@@ -525,6 +532,7 @@ export const enterPhase3 = () => {
           // 动态读当前形象 renderer（pad 期间可能双击切形象，r 闭包过期）
           const cur = singletonRenderers?.[globalCurrentName()];
           if (cur) {
+            cur.setBusyTypingSuppressed(false);
             cur.setProp(null);
             cur.setSecondaryProp(null);
             cur.setCharacterHidden(false);
@@ -602,9 +610,9 @@ const finishBlackout = (sid: number) => {
   setGlobalOnMachine(false);
   const r = singletonRenderers?.[globalCurrentName()];
   if (r) {
+    r.setState("scared");
     r.setProp(null);
     r.setSecondaryProp(null);
-    r.setState("scared");
     trackTimeout(() => {
       if (sid !== phaseSessionId) return;
       const rr = singletonRenderers?.[globalCurrentName()];
@@ -639,21 +647,29 @@ const triggerEasterEgg = () => {
     phaseMode = "p1p2";
     enterPhase1();
   } else if (rnd < 0.45) {
-    // P3 单独：pad peek
+    // P3 单独：pad peek（期间隐藏手持笔记本）
     phaseMode = "p3";
     const r = singletonRenderers?.[globalCurrentName()];
     if (!r) { phaseMode = "none"; return; }
+    r.setBusyTypingSuppressed(true);
     r.setProp(null);
     r.setSecondaryProp(null);
     r.setCharacterHidden(false);
     setGlobalOnMachine(false);
     enterPhase3();
   } else if (rnd < 0.55) {
-    // 炸弹 scatter
+    // 炸弹 scatter（爆炸期间隐藏手持笔记本）
     phaseMode = "bomb";
-    singletonRenderers?.[globalCurrentName()]?.scatterIn();
+    const r = singletonRenderers?.[globalCurrentName()];
+    r?.setBusyTypingSuppressed(true);
+    r?.setProp(null);
+    r?.scatterIn();
     trackTimeout(() => {
-      if (phaseMode === "bomb") { phaseMode = "none"; startBusyPacing(); }
+      if (phaseMode === "bomb") {
+        phaseMode = "none";
+        singletonRenderers?.[globalCurrentName()]?.setBusyTypingSuppressed(false);
+        startBusyPacing();
+      }
     }, 1500);
   } else {
     // 无彩蛋：纯 busy
@@ -757,11 +773,12 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       }
     }
 
-    oldRenderer.setProp(null);
+    oldRenderer.clearProp();
     oldRenderer.setSecondaryProp(null);
     oldRenderer.setCharacterHidden(false);
 
     newRenderer.setState(oldState);
+    newRenderer.setBusyTypingSuppressed(oldRenderer.getBusyTypingSuppressed());
     if (oldProp) {
       newRenderer.setProp(oldProp);
     }
@@ -1067,12 +1084,13 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
         ) : null}
       {renderers[currentName()]?.propElement() ? (() => {
         const isPad = renderers[currentName()]?.getProp()?.name === "pad";
+        const isHold = renderers[currentName()]?.getPropPosition() === "hold";
         return (
           <box
             position="absolute"
-            left={posX() + (isPad ? -1 : propOffset())}
-            top={posY() - (isPad ? 2 : 0)}
-            zIndex={globalZBoost() ? 9998 : (isPad ? 45 : 50)}
+            left={posX() + globalPacingX() + (isPad ? -1 : isHold ? 0 : propOffset())}
+            top={posY() + (isPad ? -2 : isHold ? 3 : 0)}
+            zIndex={globalZBoost() ? (isHold ? 10000 : 9998) : (isPad ? 45 : isHold ? 105 : 50)}
             onMouseDown={handleMouseDown}
             onMouseDrag={handleMouseDrag}
             onMouseUp={handleMouseUp}

@@ -115,15 +115,18 @@ Each character includes **5 expression frames**: default / blink / happy / think
 
 ---
 
-### 📦 Prop System (3 props)
+### 📦 Prop System (4 props)
 
 | Prop | Size | Trigger | Position | Description |
 |------|------|---------|----------|-------------|
+| **Typing Laptop** | 11×4 | busy (automatic, while no other prop) | hold | Held in front of the mascot (only head/face visible above it): screen types line by line while keyboard keys highlight from left to right, 8 frames / 220ms |
 | **Monitor** | 16×5 | busy (65%) | side-right | Terminal showing `~$ᵒᵖᵉⁿᶜᵒᵈᵉ` + 20 random alien-text status frames (thinking/writing/git/bug/npm/compile/test/refactor/deploy/merge/lint/format/review/oops/hmm/help) |
 | **Pad** | 18×9 | busy (35%) + idle (40%) | front (character hidden) | Mini character plays games inside: Snake / Tetris / 2048, always game over after a few moves (rookie gamer), 15-frame loop |
 | **Box** | 14×8 | idle (5%, once/min) + home startup | side-left | Isometric 3D box with `ᵇᵒˣ` alien text. 4-frame loop: closed → shake → open (character crouches inside) → peek out |
 
-**Busy pacing:** Character paces anxiously (±3 steps, walk 3s / pause 2s) while monitor is shown. Monitor stays still.
+**Busy typing:** As soon as a session becomes busy, the mascot takes out the typing laptop and starts pressing keys (`session.execution.started` / retry). The laptop stays out while busy and disappears on idle. During random Phase Machine easter eggs (pc-case / pad / bomb) it is temporarily hidden and returns when busy resumes.
+
+**Busy pacing:** Character paces anxiously (±3 steps, walk 3s / pause 2s) while monitor is shown. Monitor stays still; pacing pauses while the typing laptop is held.
 
 **Landing animation:** When a prop appears, character falls to the work area with easeInQuad curve (500ms).
 
