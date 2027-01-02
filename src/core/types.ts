@@ -65,6 +65,8 @@ export interface MascotPack {
     blink?: string[];
     happy?: string[];
     thinking?: string[];
+    /** Optional multi-frame animation played while the mascot is thinking */
+    thinkingFrames?: string[][];
     sleeping?: string[];
   };
 

@@ -41,8 +41,14 @@ const WALK_PATH = [1, 2, 3, 4, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0];
 
 const DRAG_MSGS = ["ᶠᵃⁿᵍ!..", "ᵏᵃⁱ~..", "ᵇᵘᶠᵃⁿᵍ~..", "ʷᵒ~..", "ⁿⁱᵘ~..", "ᵃᵃ~.."];
 
-function getFrameLines(pack: MascotPack, frameName: string): string[] {
-  const frames = pack.frames as Record<string, string[] | undefined>;
+function getFrameLines(pack: MascotPack, frameName: string, thinkingIdx = 0): string[] {
+  if (frameName === "thinking") {
+    const thinkingFrames = pack.frames.thinkingFrames;
+    if (thinkingFrames && thinkingFrames.length > 0) {
+      return thinkingFrames[thinkingIdx % thinkingFrames.length] ?? thinkingFrames[0];
+    }
+  }
+  const frames = pack.frames as unknown as Record<string, string[] | undefined>;
   return frames[frameName] ?? frames["default"] ?? [];
 }
 
@@ -68,6 +74,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
   const [currentState, setCurrentState] = createSignal<MascotState>("idle");
   const [frameOverride, setFrameOverride] = createSignal<string | null>(null);
+  const [thinkingFrameIdx, setThinkingFrameIdx] = createSignal(0);
   const [breathPhase, setBreathPhase] = createSignal(true);
   const [walkOffset, setWalkOffset] = createSignal(0);
   const [jumpOffset, setJumpOffset] = createSignal(0);
@@ -81,6 +88,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   const [propFrameIdx, setPropFrameIdx] = createSignal(0);
 
   let propTimer: ReturnType<typeof setInterval> | null = null;
+  let thinkingTimer: ReturnType<typeof setInterval> | null = null;
   let dragMsgTimer: ReturnType<typeof setInterval> | null = null;
   let zzzTimer: ReturnType<typeof setInterval> | null = null;
   let scatterTimer: ReturnType<typeof setInterval> | null = null;
@@ -132,7 +140,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   // ─── Built-in timers ───
 
   // 1. Blink
-  const hasBlink = (pack.frames as Record<string, string[] | undefined>)["blink"] !== undefined;
+  const hasBlink = (pack.frames as unknown as Record<string, string[] | undefined>)["blink"] !== undefined;
 
   const blinkTimer = setInterval(() => {
     if (!mascotVisible()) return;
@@ -143,9 +151,11 @@ export function createAnimatedRenderer(pack: MascotPack): {
   }, anim.blinkInterval);
 
   // 2. Random expression
-  const availableExpressions = Object.keys(pack.frames).filter(
-    (k) => k !== "default" && k !== "blink",
-  );
+  const availableExpressions = Object.keys(pack.frames).filter((k) => {
+    if (k === "default" || k === "blink" || k === "thinking" || k === "sleeping") return false;
+    const frame = (pack.frames as Record<string, unknown>)[k];
+    return Array.isArray(frame) && typeof frame[0] === "string";
+  });
 
   const expressionTimer = setInterval(() => {
     if (!mascotVisible()) return;
@@ -259,7 +269,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     if (Date.now() - perfStart < 5000) return; // 5s warmup
     const t0 = Date.now();
     const frameName = frameOverride() ?? STATE_TO_FRAME[currentState()] ?? "default";
-    const rawLines = getFrameLines(pack, frameName);
+    const rawLines = getFrameLines(pack, frameName, thinkingFrameIdx());
     if (effects?.render) {
       effects.render(rawLines, {
         state: currentState(),
@@ -290,6 +300,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     stopScatter();
     stopPropTimer();
     stopWalk();
+    if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = null; }
     if (zzzTimer) { clearInterval(zzzTimer); zzzTimer = null; }
     if (idleSleepTimeout) { clearTimeout(idleSleepTimeout); idleSleepTimeout = null; }
   });
@@ -301,6 +312,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     stopScatter();
     stopPropTimer();
     stopWalk();
+    if (thinkingTimer) { clearInterval(thinkingTimer); thinkingTimer = null; }
     if (zzzTimer) { clearInterval(zzzTimer); zzzTimer = null; }
     if (idleSleepTimeout) { clearTimeout(idleSleepTimeout); idleSleepTimeout = null; }
     if (blinkTimer) clearInterval(blinkTimer);
@@ -325,9 +337,10 @@ export function createAnimatedRenderer(pack: MascotPack): {
     scatter();
     versionMsg();
     activeProp();
+    thinkingFrameIdx();
 
     const frameName = frameOverride() ?? STATE_TO_FRAME[currentState()] ?? "default";
-    const rawLines = getFrameLines(pack, frameName);
+    const rawLines = getFrameLines(pack, frameName, thinkingFrameIdx());
     const offset = walkOffset();
 
     const width = rawLines[0]?.length ?? 10;
@@ -413,6 +426,23 @@ export function createAnimatedRenderer(pack: MascotPack): {
     } else if (walkEnabled()) {
       scheduleNextWalk();
       scheduleNextJump();
+    }
+
+    if (s === "thinking") {
+      setThinkingFrameIdx(0);
+      if (!thinkingTimer) {
+        const thinkingFrames = pack.frames.thinkingFrames;
+        if (thinkingFrames && thinkingFrames.length > 0) {
+          thinkingTimer = setInterval(() => {
+            if (!mascotVisible()) return;
+            setThinkingFrameIdx((idx) => (idx + 1) % thinkingFrames.length);
+          }, 400);
+        }
+      }
+    } else if (thinkingTimer) {
+      clearInterval(thinkingTimer);
+      thinkingTimer = null;
+      setThinkingFrameIdx(0);
     }
 
     if (s === "thinking" || s === "busy") {

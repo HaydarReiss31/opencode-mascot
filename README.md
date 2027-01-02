@@ -17,7 +17,7 @@ Mochi is a soft round creature with tiny ears and stubby feet, drawn in monochro
 | `default` | Idle / working |
 | `blink` | Random blinking |
 | `happy` | Double-click reaction / celebration |
-| `thinking` | Session busy, waiting for the first tool call |
+| `thinking` | Animated thought dots → `?` while busy, before the first tool call |
 | `sleeping` | Idle timeout |
 
 ### 👥 Subagent Companion
@@ -26,7 +26,7 @@ When OpenCode launches a subagent (child session busy), a small 7×4 companion m
 
 ### 💻 Thinking → Busy Typing Laptop
 
-- When a session becomes busy (`session.status` + `session.execution.*`, plus a 500 ms sync fallback with OpenCode's session status store), Mochi first enters the **thinking** frame — no laptop yet, matching the agent's initial reasoning.
+- When a session becomes busy (`session.status` + `session.execution.*`, plus a 500 ms sync fallback with OpenCode's session status store), Mochi first enters the **thinking** animation — no laptop yet, matching the agent's initial reasoning. Five frames cycle every 400 ms: a thought dot builds into `· ·` and `···`, pops a `?`, then sparkles around it while the eyes shift.
 - As soon as the agent executes its **first tool / code** (`session.tool.called`), Mochi pulls out a laptop where it is standing and starts typing for the rest of the busy period.
 - Laptop is 11×4, held in front of the body, so only Mochi's ears and face peek over it.
 - Screen line is typed character by character and keyboard keys light up left-to-right (8 frames / 220 ms).

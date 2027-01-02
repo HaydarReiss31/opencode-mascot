@@ -23,13 +23,46 @@ const happyFrame = [
   "   ▝▘ ▝▘   ",
 ];
 
-const thinkingFrame = [
-  "  ▄  ?  ▄  ",
-  " ▄▟█████▙▄ ",
-  " ▐ ◔ ─ ◔ ▌ ",
-  "  ▜█████▛  ",
-  "   ▝▘ ▝▘   ",
+// Dots build up → question mark pops → sparkles around it
+const thinkingFrames = [
+  [
+    "  ▄  ·  ▄  ",
+    " ▄▟█████▙▄ ",
+    " ▐ ◔ ─ ◔ ▌ ",
+    "  ▜█████▛  ",
+    "   ▝▘ ▝▘   ",
+  ],
+  [
+    "  ▄ · · ▄  ",
+    " ▄▟█████▙▄ ",
+    " ▐ ◔ ‿ ◔ ▌ ",
+    "  ▜█████▛  ",
+    "   ▝▘ ▝▘   ",
+  ],
+  [
+    "  ▄ ··· ▄  ",
+    " ▄▟█████▙▄ ",
+    " ▐ ◕ ─ ◕ ▌ ",
+    "  ▜█████▛  ",
+    "   ▝▘ ▝▘   ",
+  ],
+  [
+    "  ▄  ?  ▄  ",
+    " ▄▟█████▙▄ ",
+    " ▐ ◔ ‿ ◔ ▌ ",
+    "  ▜█████▛  ",
+    "   ▝▘ ▝▘   ",
+  ],
+  [
+    "  ▄ ·?· ▄  ",
+    " ▄▟█████▙▄ ",
+    " ▐ ◕ ─ ◕ ▌ ",
+    "  ▜█████▛  ",
+    "   ▝▘ ▝▘   ",
+  ],
 ];
+
+const thinkingFrame = thinkingFrames[0];
 
 const sleepingFrame = [
   "  ▄  ᶻ  ▄  ",
@@ -44,5 +77,6 @@ export const frames = {
   blink: blinkFrame,
   happy: happyFrame,
   thinking: thinkingFrame,
+  thinkingFrames,
   sleeping: sleepingFrame,
 };
