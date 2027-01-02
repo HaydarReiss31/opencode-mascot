@@ -3,7 +3,7 @@
 import { createSignal, createEffect, onCleanup, Show } from "solid-js";
 import type { JSX } from "@opentui/solid";
 import type { Plugin } from "@opencode/plugin/tui";
-import type { MascotPack, MascotState } from "../core/types";
+import type { MascotPack } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
 import { onCelebrate, onVersion, onScatter, onPropShow } from "../core/celebration-bus";
 import { getProp } from "../core/prop-loader";
@@ -22,15 +22,8 @@ interface SidebarMascotProps {
   };
 }
 
-const DEFAULT_STATE_MAP: Partial<Record<MascotState, string>> = {
-  idle: "yueer",
-  happy: "yueer",
-  thinking: "yueer",
-  busy: "yueer",
-  sleeping: "yueer",
-};
-
 const MASCOT_WIDTH = 10;
+const EASTER_EGG_DELAY_MS = 30000;
 const PEEK = 2;
 const PEEK_INTERVAL = 1200;
 const EDGE_THRESHOLD = 3;
@@ -63,34 +56,12 @@ export const resetSingletonRenderers = () => {
   globalScattered = false;
 };
 
-export const switchMascot = (name?: string): string | null => {
-  if (!singletonRenderers) return null;
-  const allNames = Object.keys(singletonRenderers);
-  if (allNames.length === 0) return null;
-  if (name && singletonRenderers[name]) {
-    if (name !== globalCurrentName()) {
-      setGlobalCurrentName(name);
-      setGlobalUserOverride(true);
-      setForceSidebarRebuild(forceSidebarRebuild() + 1);
-    }
-    return name;
-  }
-  const cur = globalCurrentName();
-  const idx = allNames.indexOf(cur);
-  const next = allNames[(idx + 1) % allNames.length];
-  setGlobalCurrentName(next);
-  setGlobalUserOverride(true);
-  setForceSidebarRebuild(forceSidebarRebuild() + 1);
-  return next;
-};
-
 export const toggleMascotWalk = (): boolean => {
   const r = singletonRenderers?.[globalCurrentName()];
   if (!r) return false;
   r.toggleWalk();
   return true;
 };
-const [globalUserOverride, setGlobalUserOverride] = createSignal(false);
 const [globalPosX, setGlobalPosX] = createSignal(20);
 const [globalPosY, setGlobalPosY] = createSignal(2);
 const [globalPacingX, setGlobalPacingX] = createSignal(0);
@@ -120,7 +91,7 @@ export const resetLastBusySessionId = () => { lastBusySessionId = null; };
 
 export const triggerEasterIfBusy = () => {
   if (currentSessionStatus === "busy" && phaseMachineOn()) {
-    trackTimeout(() => triggerEasterEgg(), 1200);
+    trackTimeout(() => triggerEasterEgg(), EASTER_EGG_DELAY_MS);
   }
 };
 
@@ -685,8 +656,6 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
   const initialName =
     props.initialMascot && props.mascots[props.initialMascot]
       ? props.initialMascot
-      : props.mascots["yueer"]
-      ? "yueer"
       : names[0];
 
   if (!singletonRenderers) {
@@ -699,8 +668,6 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
   const renderers = singletonRenderers;
 
   const currentName = globalCurrentName;
-  const setCurrentName = setGlobalCurrentName;
-  const setUserOverride = setGlobalUserOverride;
   const posX = globalPosX;
   const setPosX = setGlobalPosX;
   const posY = globalPosY;
@@ -752,71 +719,16 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
 
 
 
-  const switchToNext = () => {
-    const cur = currentName();
-    const idx = names.indexOf(cur);
-    const nextName = names[(idx + 1) % names.length];
-
-    const oldRenderer = renderers[cur];
-    const newRenderer = renderers[nextName];
-    const oldState = oldRenderer.getState();
-    const oldProp = oldRenderer.getProp();
-    const oldSecondaryProp = oldRenderer.getSecondaryProp();
-    const oldHidden = oldRenderer.getCharacterHidden();
-
-    log("DEBUG", `switchToNext: cur=${cur} next=${nextName} oldProp=${oldProp?.name} oldSec=${oldSecondaryProp?.name} oldHidden=${oldHidden} phase=${currentPhase}`);
-
-    // pad 期间双击：强制清所有 renderer 动画 timer，防 effect 帧泄漏遮盖 pad
-    if (globalPadVisible()) {
-      for (const name in renderers) {
-        renderers[name].stopAllAnimTimers();
-      }
+  const reactToPoke = () => {
+    const r = renderers[currentName()];
+    if (!r) return;
+    r.bounce();
+    if (r.getState() === "idle") {
+      r.setState("happy");
+      setTimeout(() => {
+        if (r.getState() === "happy") r.setState("idle");
+      }, 1400);
     }
-
-    oldRenderer.clearProp();
-    oldRenderer.setSecondaryProp(null);
-    oldRenderer.setCharacterHidden(false);
-
-    newRenderer.setState(oldState);
-    newRenderer.setBusyTypingSuppressed(oldRenderer.getBusyTypingSuppressed());
-    if (oldProp) {
-      newRenderer.setProp(oldProp);
-    }
-    if (oldSecondaryProp) {
-      newRenderer.setSecondaryProp(oldSecondaryProp);
-    }
-    newRenderer.setCharacterHidden(oldHidden);
-
-    setCurrentName(nextName);
-    setUserOverride(true);
-
-    // 全场景统一：forceSidebarRebuild 重挂渲染层
-    // pad 期间角色 hidden=true 保持（继承 oldHidden），重挂后不闪现
-    // 梯子/电源线/vibe/pad 同步闪避免空档抖动
-    const wasRope = globalRopeVisible();
-    const wasPowerLine = globalPowerLineVisible();
-    const wasVibe = globalVibeVisible();
-    const wasPad = globalPadVisible();
-    if (wasRope) {
-      setGlobalRopeVisible(false);
-      trackTimeout(() => setGlobalRopeVisible(true), 300);
-    }
-    if (wasPowerLine) {
-      setGlobalPowerLineVisible(false);
-      trackTimeout(() => setGlobalPowerLineVisible(true), 300);
-    }
-    if (wasVibe) {
-      setGlobalVibeVisible(false);
-      trackTimeout(() => setGlobalVibeVisible(true), 300);
-    }
-    if (wasPad) {
-      setGlobalPadVisible(false);
-      trackTimeout(() => setGlobalPadVisible(true), 300);
-    }
-
-    setForceSidebarRebuild(forceSidebarRebuild() + 1);
-
-    log("DEBUG", `switchToNext done: newProp=${newRenderer.getProp()?.name} newSec=${newRenderer.getSecondaryProp()?.name} newHidden=${newRenderer.getCharacterHidden()}`);
   };
 
   const getCw = () => containerWidth() || 30;
@@ -907,24 +819,18 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
           setGlobalOnMachine(false);
           fallToWorkY();
           if (phaseMachineOn()) {
-            trackTimeout(() => triggerEasterEgg(), 1200);
+            trackTimeout(() => triggerEasterEgg(), EASTER_EGG_DELAY_MS);
           } else {
             startBusyPacing();
           }
         }
       } else {
         currentSessionStatus = "idle";
-        r.setState("idle");
+        const wasHappy = r.getState() === "happy";
+        if (!wasHappy) r.setState("idle");
         stopBusyPacing();
         stopPhaseMachine();
         lastBusySessionId = null;
-        if (!globalUserOverride()) {
-          const target = DEFAULT_STATE_MAP["idle" as MascotState];
-          if (target && target !== globalCurrentName() && singletonRenderers && singletonRenderers[target]) {
-            setGlobalCurrentName(target);
-            singletonRenderers[target].setState("idle");
-          }
-        }
         setGlobalOnMachine(false);
         singletonRenderers?.[globalCurrentName()]?.setSecondaryProp(null);
         singletonRenderers?.[globalCurrentName()]?.setProp(null);
@@ -952,7 +858,8 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       if (celebrate) {
         singletonRenderers?.[globalCurrentName()]?.setState("happy");
         setTimeout(() => {
-          singletonRenderers?.[globalCurrentName()]?.setState("idle");
+          const r = singletonRenderers?.[globalCurrentName()];
+          if (r && r.getState() === "happy") r.setState("idle");
         }, 3000);
       }
     };
@@ -973,6 +880,12 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       if (sessionId) {
         childSessionIds.delete(sessionId);
       }
+    }));
+
+    singletonUnsubs.push(props.api.data.on("session.status", (event) => {
+      const status = event.data.status;
+      const statusType = status.type === "idle" ? "idle" : status.type === "retry" ? "retry" : "busy";
+      handleSessionLifecycle(event.data.sessionID ?? null, statusType);
     }));
 
     singletonUnsubs.push(props.api.data.on("session.execution.started", (event) => {
@@ -1046,7 +959,7 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
     if (e?.button === 0 || e?.button === undefined) {
       const now = Date.now();
       if (now - lastClickTime < 300) {
-        switchToNext();
+        reactToPoke();
         lastClickTime = 0;
         return;
       }

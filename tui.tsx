@@ -13,7 +13,6 @@ import {
   triggerEasterIfBusy,
   resumeBusyState,
   resetSingletonRenderers,
-  switchMascot,
   toggleMascotWalk,
 } from "./src/components/sidebar-mascot"
 import {
@@ -122,18 +121,6 @@ export default Plugin.define({
               triggerEasterIfBusy()
             }
             context.ui.toast.show({ message: `Easter: ${next ? "ON" : "OFF"}` })
-          },
-        },
-        {
-          id: "mascot.switch",
-          title: "Mascot: Switch character",
-          description: "Cycle through yueer, baozi, and cat",
-          palette: true,
-          run: () => {
-            const next = switchMascot()
-            if (next) {
-              context.ui.toast.show({ message: `Mascot: ${next}` })
-            }
           },
         },
         {

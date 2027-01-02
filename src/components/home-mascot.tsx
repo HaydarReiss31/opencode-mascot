@@ -54,7 +54,7 @@ export const resetHomeMascot = () => {
 
 export function HomeMascot(props: HomeMascotProps): JSX.Element {
   const names = Object.keys(props.mascots);
-  const initialName = props.mascots["yueer"] ? "yueer" : names[0];
+  const initialName = names[0];
 
   const cw = (typeof process !== "undefined" && process.stdout?.columns) || 80;
 
@@ -62,7 +62,6 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
     setHomeCurrentName(initialName);
   }
   const currentName = homeCurrentName;
-  const setCurrentName = setHomeCurrentName;
   const zBoost = homeZBoost;
   const setZBoost = setHomeZBoost;
   const curX = homeCurX;
@@ -87,10 +86,16 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
   }
   const renderers = homeSingletonRenderers;
 
-  const switchToNext = () => {
-    const cur = currentName();
-    const idx = names.indexOf(cur);
-    setCurrentName(names[(idx + 1) % names.length]);
+  const reactToPoke = () => {
+    const r = renderers[currentName()];
+    if (!r) return;
+    r.bounce();
+    if (r.getState() === "idle") {
+      r.setState("happy");
+      setTimeout(() => {
+        if (r.getState() === "happy") r.setState("idle");
+      }, 1400);
+    }
   };
 
   if (!homeListenersBound) {
@@ -189,7 +194,7 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
     if (e?.button === 0 || e?.button === undefined) {
       const now = Date.now();
       if (now - lastClickTime < 300) {
-        switchToNext();
+        reactToPoke();
         lastClickTime = 0;
         return;
       }

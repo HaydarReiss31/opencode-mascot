@@ -373,7 +373,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
   jumpTimeout = scheduleNextJump();
 
   // ─── Pack-defined effect timers（临时禁用：WASM abort 穿透 try-catch）───
-  // 堆栈铁证 yueer/index.ts:63 → ascii-renderer.tsx:384，try-catch 兜不住 WASM abort。
+  // 堆栈铁证 mochi/index.ts → ascii-renderer.tsx，try-catch 兜不住 WASM abort。
   // isSubagentActive 守卫也拦不住（session.created 可能晚于 session.status）。
   // 止血：完全禁用 effect timer。丢 ahogeAlt/stompActive/bubbleIdx 细节动画，
   // frame 切换（currentState signal）仍工作，主要状态动画不丢。

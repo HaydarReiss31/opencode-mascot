@@ -9,10 +9,10 @@ description: opencode-mascot 项目开发规范。在本项目中做任何修改
 
 - **包名**: `@mingxy/opencode-mascot`
 - **npm scope**: `@mingxy`（所有 opencode 插件统一前缀）
-- **仓库**: github.com/mangxy/opencode-mascot
-- **License**: MIT
-- **Author**: mingxy
-- **当前主角色**: 月儿 (yueer)，辅助角色: 包子 (baozi)
+- **仓库**: github.com/HaydarReiss31/opencode-mascot
+- **License**: GPL-3.0-only (original MIT notice in LICENSE-MIT)
+- **Author**: HaydarReiss31 (original by mingxy)
+- **当前主角色**: Mochi (mochi)，单吉祥物
 
 ## 技术栈
 

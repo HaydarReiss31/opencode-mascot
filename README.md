@@ -1,202 +1,78 @@
-# 🐱 opencode-mascot (OpenCode v2 Fork)
+# 🍡 opencode-mascot (Mochi Edition)
 
-> [!NOTE]
-> This fork (`HaydarReiss31/opencode-mascot`) ports the archived upstream plugin to the **OpenCode v2 TUI plugin API** (`@opencode/plugin/tui`, `Plugin.define`, `context.ui.slot`, `context.keymap.layer`, `context.ui.toast.show`, and `session.execution.*` events) and disables upstream npm auto-update.
+> OpenCode v2 TUI mascot plugin — one cute mascot that lives in your terminal, holds a laptop and types while you wait.
 
-> [!WARNING]
-> **Upstream project is no longer maintained.**
-> Last upstream stable version: `v1.1.0` (npm `@mingxy/opencode-mascot@1.1.0`).
-
-> OpenCode TUI mascot plugin framework — bring your terminal to life
-
-Customizable Unicode mascots that breathe, walk, sleep, get launched across the screen, blown up by falling bombs, then quietly reassemble themselves.
-
-[English](./README.md) | [简体中文](./README_zh-CN.md)
-
-## 🏠 Home Page
-
-![home demo](./assets/demo-home.gif)
-
-## 💼 Work Page
-
-![work demo](./assets/demo-work.gif)
+This project started as a fork of [`mingxy/opencode-mascot`](https://github.com/mangxy/opencode-mascot) (MIT). It now has its own single-mascot design and is distributed under **GPL-3.0-only**; the original MIT license text is preserved in [`LICENSE-MIT`](./LICENSE-MIT).
 
 ---
 
 ## ✨ Features
 
-### 🎭 Built-in Characters (3)
+### 🍡 Mochi — Single Built-in Mascot
 
-| Character | Description | Color |
-|-----------|-------------|-------|
-| **yueer** | Purple-haired girl with an ahoge, tsundere style, default mascot | `#C2B5F5` lavender |
-| **baozi** | A steaming hot bun, warm and cozy | `#E8D5B7` warm beige |
-| **cat** | Orange tabby cat — purring, kneading, tail-swishing | `#E5B567` orange |
+Mochi is a soft round creature with tiny ears and stubby feet, drawn in monochrome Unicode blocks (11×5 cells, single `#FFB38A` warm peach color):
 
-Each character includes **5 expression frames**: default / blink / happy / thinking / sleeping
+| Frame | Use |
+|-------|-----|
+| `default` | Idle / busy / work |
+| `blink` | Random blinking |
+| `happy` | Double-click reaction / celebration |
+| `thinking` | Thinking state |
+| `sleeping` | Idle timeout |
+| `scared` | Phase machine blackout |
 
----
+### 💻 Busy Typing Laptop
 
-### 🎬 Automatic Animations (16)
+As soon as a session becomes busy (`session.status` + `session.execution.*`), Mochi pulls out a laptop and starts typing:
 
-**Built-in (shared by all characters):**
+- Laptop is 11×4, held in front of the body (`position: "hold"`), so only Mochi's ears and face peek over it.
+- Screen line is typed character by character and keyboard keys light up left-to-right (8 frames / 220 ms).
+- Stays visible for the whole busy period and disappears on idle.
+- Random Phase Machine easter eggs are delayed by **30 seconds** so normal questions always show the typing laptop first.
 
-| # | Animation | Trigger | Effect |
-|---|-----------|---------|--------|
-| 1 | Blink | Random (30% / 2.5s) | Switch to blink frame for 150ms |
-| 2 | Random expression | Every 8s | Cycles expressions while idle |
-| 3 | Breathing | Every 3s | Lines shift up one row, simulating breathing |
-| 4 | Walking | Every 20-40s | Sways left and right (14-step path) |
-| 5 | Jumping | Every 20-40s | Bounces -2 → -1 → 0 |
-| 6 | Sleep | Idle 90-120s | Auto-closed eyes + alien-text Zzz |
+### 🎬 Animations
 
-**yueer exclusive:**
+- Blink, random expressions, breathing, walking, jumping, auto-sleep
+- Double-click reaction: bounce + happy face
+- Drag: 8-color flash, panic face, alien-text speech bubble
+- Fall apart, reassemble, bomb drop and scatter
+- Peek-a-boo at sidebar edges
 
-| # | Animation | Trigger | Effect |
-|---|-----------|---------|--------|
-| 7 | Ahoge sparkle | Random (25% / 1.5s) | ☆ ↔ ★ |
-| 8 | Happy head sway | happy state | Face sways left/right + ahoge synced |
-| 9 | Thinking foot stomp | thinking state | Left foot fixed, right foot stomps ║↔_ |
-| 10 | Thinking face shift | thinking state | 6 expressions rotate (o_o / O_O / >_o / o_< / ⊙_⊙ / ◔_◔) |
-| 11 | Alien text bubble | busy/thinking | 12 alien-text phrases rotate |
-| 12 | Drag arm flail | While dragging | Arms ┃███┃ ↔ ╱███╲ |
-| 13 | Jump arm flail | While jumping | Same as above |
+### 📦 Props (4)
 
-**baozi exclusive:**
+| Prop | Description |
+|------|-------------|
+| **Typing Laptop** | 11×4, held in front while busy — automatic |
+| **Monitor** | 16×5, side-right — alternate busy prop / phase machine |
+| **Pad** | 18×9, front, 16-frame mini-game loop (star chase / snack break) |
+| **Box** | 14×8, side-left — idle surprise + home startup |
 
-| # | Animation | Trigger | Effect |
-|---|-----------|---------|--------|
-| 14 | Steam | Continuous | 4 steam patterns rotate |
-| 15 | Alien text bubble | busy/thinking | 12 alien-text phrases rotate |
-| 16 | Drag panic | While dragging | `( °□° )` |
+### 🔄 Phase Machine Easter Eggs
 
-**cat exclusive:**
+Random busy-time skits (toggle with `Mascot: Toggle easter eggs`):
 
-| # | Animation | Trigger | Effect |
-|---|-----------|---------|--------|
-| 17 | Tail swish | Every 0.6s | Tail `|_)` ↔ `|~)` |
-| 18 | Ear twitch | Random (20% / 2.5s) | Ear `/\` → `/╲` |
-| 19 | Pupil dilate | Random (15% / 4s, idle) | Eyes `o.o` → `@.@` |
-| 20 | Kneading | idle state | Paws alternate `/||  |\` ↔ `/|  ||\` |
-| 21 | Purr bubble | busy/thinking | 12 purr phrases rotate (purrr~/mrrrow~/nyaa~) |
-| 22 | Drag bristle | While dragging | Ears bristle `/╲╱╲` + shocked face `>.<` |
+- **Phase 1–2:** Mochi jumps on a PC case, climbs a golden ladder, dives into the case, then a vibe-coding monitor runs
+- **Phase 3:** Pad peek-a-boo mini-game
+- **Bomb:** Explosion scatter animation
 
----
+Easter eggs trigger at most once after 30 seconds of continuous busy.
 
-### 🖱️ Interactions (5)
+### 🖱️ Interactions
 
-| # | Action | Effect |
-|---|--------|--------|
-| 1 | **Right-click + drag** | Freely move the mascot anywhere |
-| 2 | **Double-click** | Cycle through characters (within 300ms) |
-| 3 | **Drag color flash** | Body flashes through 8 highlight colors at 100ms, locks on release |
-| 4 | **Drag alien text** | Pink "let go of me" alien text appears above head while dragging |
-| 5 | **Drag panic** | `( °□° )` face + arms flailing while dragging |
+| Action | Effect |
+|--------|--------|
+| **Right-click + drag** | Move Mochi anywhere |
+| **Double-click** | Bounce + happy reaction |
+| **Drag to sidebar edge** | Peek-a-boo hide/return |
+| **Drag** | Color flash + panic face + "let go" bubble |
 
----
-
-### 🫣 Peek-a-Boo System (Work Page)
-
-| # | Action | Effect |
-|---|--------|--------|
-| 1 | Drag to left edge | Mascot hides, only 2 rows visible |
-| 2 | Release at edge | Auto peek cycle (peeks 2 more rows every 1.2s, then retreats) |
-| 3 | Click / start working | Slides back from edge + bounce |
-
----
-
-### 💥 Random Events (3)
-
-| # | Event | Trigger | Effect |
-|---|-------|---------|--------|
-| 1 | **Fall apart** | Jump landing 40% / bounce 50% | Lines scatter → reassemble after 1.5s |
-| 2 | **Bomb drop** | 10% chance replacing walk (idle) | Fuse burns ✦/◌ + countdown ³·→²·→¹· → red/orange/yellow flash explosion + `ᵇᵒᵒᵐ~💥` → reassemble |
-| 3 | **Scatter & assemble** | Startup / switch to work page | Lines start from random positions, 15-frame linear interpolation to home |
-
----
-
-### 📦 Prop System (4 props)
-
-| Prop | Size | Trigger | Position | Description |
-|------|------|---------|----------|-------------|
-| **Typing Laptop** | 11×4 | busy (automatic, while no other prop) | hold | Held in front of the mascot (only head/face visible above it): screen types line by line while keyboard keys highlight from left to right, 8 frames / 220ms |
-| **Monitor** | 16×5 | busy (65%) | side-right | Terminal showing `~$ᵒᵖᵉⁿᶜᵒᵈᵉ` + 20 random alien-text status frames (thinking/writing/git/bug/npm/compile/test/refactor/deploy/merge/lint/format/review/oops/hmm/help) |
-| **Pad** | 18×9 | busy (35%) + idle (40%) | front (character hidden) | Mini character plays games inside: Snake / Tetris / 2048, always game over after a few moves (rookie gamer), 15-frame loop |
-| **Box** | 14×8 | idle (5%, once/min) + home startup | side-left | Isometric 3D box with `ᵇᵒˣ` alien text. 4-frame loop: closed → shake → open (character crouches inside) → peek out |
-
-**Busy typing:** As soon as a session becomes busy, the mascot takes out the typing laptop and starts pressing keys (`session.execution.started` / retry). The laptop stays out while busy and disappears on idle. During random Phase Machine easter eggs (pc-case / pad / bomb) it is temporarily hidden and returns when busy resumes.
-
-**Busy pacing:** Character paces anxiously (±3 steps, walk 3s / pause 2s) while monitor is shown. Monitor stays still; pacing pauses while the typing laptop is held.
-
-**Landing animation:** When a prop appears, character falls to the work area with easeInQuad curve (500ms).
-
-**Home startup ceremony:** Character hides → box drops from above (easeInQuad 500ms) → 2s later shake → 6s later box disappears + character drops to position.
-
----
-
-### 🔄 Phase Machine (Work Page)
-
-A 4-phase animation cycle triggered on `session busy`:
-
-| Phase | Duration | Animation |
-|-------|----------|-----------|
-| **Phase 1** | ~15s | Character jumps onto pc-case → paces → golden ladder drops from top → climbs up → monitor falls from ceiling → character dives into the case (sinks 3 rows, zIndex drops below case) |
-| **Phase 2** | 60s | Monitor shows alien-text work status + **vibe coding** rainbow text (`ᵛⁱᵇᵉ ᶜᵒᵈⁱⁿᵍ` cycling 6 colors every 300ms) above monitor → character emerges from case left side and stands still |
-| **Phase 3** | 30s | **Pad peek-a-boo**: pad slides out from left with 4-step peek sequence, character's eyes glance left (`<_<`) + paces toward pad simulating pulling it out. Three props on screen simultaneously (pc-case + monitor + pad) |
-| **Cycle** | → Phase 1 | Pad slides out → character drops down (easeInQuad 500ms) → 800ms landing pause → bounce jump back to pc-case |
-
-**Power line:** During phase 1 & 2, a gray `━` line extends from the pc-case right side to the sidebar edge (clipped by edge).
-
-**Race condition protection:** `phaseSessionId` token invalidates stale callbacks on new busy/idle events.
-
----
-
-### 🔄 Auto-Update
-
-- Checks npm latest version on startup → semver compare → `npm pack` download → `tar` extract overwrite
-- File lock prevents concurrency (30s expiry auto-cleanup)
-- Syncs opencode plugin manifest version to prevent rollback on restart
-- On successful update: mascot jumps to celebrate + alien-text version number `ᵘᵖ→⁰·⁵·¹`
-
----
-
-### 🎵 State Sync
-
-| Trigger | Effect |
-|---------|--------|
-| session busy | Alien text bubble + 8-color highlight flash |
-| session thinking | Foot stomp + face shift + alien text |
-| session happy | Head sway celebration 3s |
-| session idle timeout | Auto-sleep + alien-text Zzz (`zᶻ...` → `zᶻᶻ...` → `zᶻᶻᶻ...`) |
-| Drag while sleeping | Startles awake to idle + arm flail panic |
-
-> All states default to yueer. Double-click to manually switch to baozi.
-
----
-
-### ⌨️ Command Palette (2 commands)
-
-Open command palette with `Ctrl+P` (or your leader key), type to filter:
+### ⌨️ Commands
 
 | Command | Description |
 |---------|-------------|
-| `Mascot: Toggle visibility` | Show/hide the mascot entirely (stops all animations + props) |
-| `Mascot: Toggle easter eggs` | Enable/disable Phase Machine easter eggs (character stays, animations stop) |
-
-**Three-layer state model**:
-- toggle on + easter on → full experience (character + random easter eggs)
-- toggle on + easter off → character only, no easter eggs
-- toggle off → mascot fully disabled
-
-Double-click the mascot to cycle through characters (yueer → baozi → cat → yueer).
-
----
-
-### 🚀 Startup Effects
-
-- Version number shown 2s after startup as alien-text `ᵛ⁰·⁵·¹` (3s duration)
-- Home page mascot appears at random horizontal position
-- Work page scatter-assemble animation on first message / `opencode -c`
+| `Mascot: Toggle visibility` | Show/hide Mochi entirely |
+| `Mascot: Toggle easter eggs` | Enable/disable Phase Machine skits |
+| `Mascot: Toggle walking` | Enable/disable idle walking |
 
 ---
 
@@ -217,36 +93,38 @@ Or add manually to `~/.config/opencode/cli.json`:
 }
 ```
 
-Restart opencode (or run `opencode reload`).
+Restart OpenCode (or run `opencode reload`).
+
+---
 
 ## 🛠️ Tech Stack
 
-- **TypeScript** ESM
-- **@opentui/solid** — SolidJS reactive TUI rendering
-- **@opencode-ai/plugin** — OpenCode plugin API
-- Zero runtime dependencies (peer dep only)
-- TypeScript type-checked
+- TypeScript ESM
+- `@opentui/solid` — SolidJS reactive TUI rendering
+- `@opencode/plugin/tui` — OpenCode v2 TUI plugin API
+- Zero runtime dependencies (peer deps only)
 
 ## 📂 Project Structure
 
 ```
 opencode-mascot/
-├── tui.tsx                          # Plugin entry, registers slots + startup
+├── tui.tsx                          # Plugin entry, slots + commands
 ├── src/
 │   ├── core/
-│   │   ├── types.ts                 # MascotPack / MascotState / Effect types
-│   │   ├── ascii-renderer.tsx       # Core rendering engine (574 lines, 16+ animations)
-│   │   ├── mascot-loader.ts         # Built-in character loader
+│   │   ├── types.ts                 # MascotPack / PropPack / Effect types
+│   │   ├── ascii-renderer.tsx       # Rendering engine + animation state
+│   │   ├── mascot-loader.ts         # Built-in mascot loader (mochi)
+│   │   ├── prop-loader.ts           # Built-in props registry
 │   │   ├── celebration-bus.ts       # Module-level event bus
+│   │   ├── mascot-state.ts          # Shared signals
 │   │   ├── updater.ts               # npm auto-update
 │   │   └── logger.ts                # File logger
 │   ├── components/
-│   │   ├── home-mascot.tsx          # Home page mascot
-│   │   └── sidebar-mascot.tsx       # Work page mascot (peek-a-boo)
+│   │   ├── home-mascot.tsx          # Home page Mochi
+│   │   └── sidebar-mascot.tsx       # Work page Mochi
 │   └── builtins/
-│       ├── yueer/                   # yueer (frames + effects)
-│       ├── baozi/                   # baozi (frames + effects)
-│       └── cat/                     # cat (frames + effects)
+│       ├── mochi/                   # Mochi frames, effects, pad frames
+│       └── props/                   # typing-laptop, laptop, pc-case, pad, box
 ```
 
 ## 🎨 Custom Characters
@@ -257,21 +135,18 @@ Define a `MascotPack`:
 import type { MascotPack } from "@mingxy/opencode-mascot/types";
 
 const myMascot: MascotPack = {
-  name: "@mingxy/mascot-custom",
+  name: "custom",
   displayName: "Kitty",
   version: "0.1.0",
   author: "you",
   description: "My custom mascot",
-
   frames: {
     default: ["  /\\_/\\  ", " ( o.o ) ", "  > ^ <  "],
     blink:   ["  /\\_/\\  ", " ( -.- ) ", "  > ^ <  "],
     happy:   ["  /\\_/\\  ", " ( ^ω^ ) ", "  > ^ <  "],
     sleeping:["  /\\_/\\  ", " ( -.- ) ", "  > z z  "],
   },
-
   colors: { defaultFg: "#FFB6C1" },
-
   effects: {
     signals: [],
     timers: [],
@@ -280,36 +155,15 @@ const myMascot: MascotPack = {
 };
 ```
 
-All built-in animations (blink/breath/walk/jump/sleep/drag/color-flash/bomb/fall-apart/reassemble) **work automatically**.
-
-## 📊 Capabilities
-
-| Category | Count |
-|----------|-------|
-| Built-in characters | 3 |
-| Expression frames | 5 / character |
-| Auto animations | 22 |
-| Props (monitor/pad/box) | 3 |
-| Prop animation frames | 39 (20+15+4) |
-| Phase machine animations | 4 (jump+ladder+dive / vibe+stand / pad-peek / cycle) |
-| Interactions | 5 |
-| Peek-a-boo behaviors | 3 |
-| Random events | 3 |
-| Busy behaviors (pacing/stomp/flash) | 3 |
-| Idle events (pad/box/sleep) | 3 |
-| Landing animations | 2 (busy/idle + home startup) |
-| Alien text phrases | 24 (12/character) |
-| Flash colors | 8 |
-| Drag alien text | 6 |
-| Pad mini-games | 9 (3 games/character × 3 characters) |
-| **Total** | **70+** |
+All built-in animations (blink/breath/walk/jump/sleep/drag/flash/bomb/scatter) work automatically.
 
 ## 📄 License
 
-MIT © [mingxy](https://github.com/mangxy)
+**GPL-3.0-only** © [HaydarReiss31](https://github.com/HaydarReiss31)
+
+Contains code originally from [`mingxy/opencode-mascot`](https://github.com/mangxy/opencode-mascot) under the MIT License; the original copyright and permission notice are preserved in [`LICENSE-MIT`](./LICENSE-MIT).
 
 ## 🔗 Links
 
-- [GitHub](https://github.com/mangxy/opencode-mascot)
-- [npm](https://www.npmjs.com/package/@mingxy/opencode-mascot)
-- [中文文档](./README_zh-CN.md)
+- [GitHub](https://github.com/HaydarReiss31/opencode-mascot)
+- [中文说明](./README_zh-CN.md)

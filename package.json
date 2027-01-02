@@ -1,9 +1,9 @@
 {
   "name": "@mingxy/opencode-mascot",
-  "version": "2.0.0",
-  "description": "OpenCode v2 TUI mascot plugin framework - customizable ASCII mascots for your terminal",
-  "author": "mingxy",
-  "license": "MIT",
+  "version": "2.1.0",
+  "description": "OpenCode v2 TUI mascot plugin - one cute Unicode mascot that types on a laptop while busy",
+  "author": "HaydarReiss31 (original by mingxy)",
+  "license": "GPL-3.0-only",
   "type": "module",
   "main": "./tui.tsx",
   "types": "./src/core/types.ts",
