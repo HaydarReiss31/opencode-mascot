@@ -1,11 +1,10 @@
 /** @jsxImportSource @opentui/solid */
 
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@opentui/solid";
 import type { MascotPack } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
-import { onCelebrate, onVersion, onScatter } from "../core/celebration-bus";
-import { getProp } from "../core/prop-loader";
+import { onCelebrate, onVersion } from "../core/celebration-bus";
 
 interface HomeMascotProps {
   mascots: Record<string, MascotPack>;
@@ -21,12 +20,12 @@ let homeStartupTriggered = false;
 let homeListenersBound = false;
 let homeUnsubs: (() => void)[] = [];
 const [homeCurX, setHomeCurX] = createSignal(0);
-const [homeCurY, setHomeCurY] = createSignal(7);
+const [homeCurY, setHomeCurY] = createSignal(10);
 const [homeZBoost, setHomeZBoost] = createSignal(false);
 const [homeCurrentName, setHomeCurrentName] = createSignal<string>("");
 
 let homeSavedX = 0;
-let homeSavedY = 7;
+let homeSavedY = 10;
 export const hideHomeMascotPosition = () => {
   homeSavedX = homeCurX();
   homeSavedY = homeCurY();
@@ -70,6 +69,7 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
   const setCurY = setHomeCurY;
   if (!homeStartupTriggered) {
     setCurX(Math.floor(cw / 2) - 5);
+    setCurY(10);
   }
   let dragStartX = 0;
   let dragStartY = 0;
@@ -85,6 +85,10 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
     }
   }
   const renderers = homeSingletonRenderers;
+
+  onCleanup(() => {
+    resetHomeMascot();
+  });
 
   const reactToPoke = () => {
     const r = renderers[currentName()];
@@ -111,66 +115,13 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
       homeSingletonRenderers?.[currentName()]?.showVersion(version);
       setTimeout(() => setZBoost(false), 3500);
     }));
-
-    homeUnsubs.push(onScatter(() => {
-    }));
   }
 
   if (!homeStartupTriggered) {
     homeStartupTriggered = true;
-    renderers[currentName()].setCharacterHidden(true);
-    renderers[currentName()].setProp(getProp("box") ?? null);
-
-    const finalY = curY();
-    const finalX = curX();
-    const fallStartY = finalY - 15;
-    const fallDuration = 500;
-    const fallStartTime = Date.now();
-    setCurY(fallStartY);
-
-    const fallInterval = setInterval(() => {
-      const elapsed = Date.now() - fallStartTime;
-      const t = Math.min(elapsed / fallDuration, 1);
-      const eased = t * t;
-      setCurY(Math.round(fallStartY + (finalY - fallStartY) * eased));
-      if (t >= 1) {
-        clearInterval(fallInterval);
-        setCurY(finalY);
-
-        setTimeout(() => {
-          const shakeSeq = [1, -1, 1, -1, 0];
-          let shakeIdx = 0;
-          const shakeInterval = setInterval(() => {
-            if (shakeIdx >= shakeSeq.length) {
-              clearInterval(shakeInterval);
-              setCurX(finalX);
-              return;
-            }
-            setCurX(finalX + shakeSeq[shakeIdx]);
-            shakeIdx++;
-          }, 60);
-        }, 2000);
-      }
-    }, 16);
-
-    setTimeout(() => {
-      renderers[currentName()].setProp(null);
-      renderers[currentName()].setCharacterHidden(false);
-      const dropStart = curY();
-      const dropEnd = 10;
-      const dropDuration = 300;
-      const dropStartTime = Date.now();
-      const dropInterval = setInterval(() => {
-        const elapsed = Date.now() - dropStartTime;
-        const t = Math.min(elapsed / dropDuration, 1);
-        const eased = t * t;
-        setCurY(Math.round(dropStart + (dropEnd - dropStart) * eased));
-        if (t >= 1) {
-          clearInterval(dropInterval);
-          setCurY(dropEnd);
-        }
-      }, 16);
-    }, 6000);
+    renderers[currentName()].setCharacterHidden(false);
+    renderers[currentName()].setProp(null);
+    renderers[currentName()].scatterIn();
   }
 
   const stopDrag = () => {
@@ -218,20 +169,6 @@ export function HomeMascot(props: HomeMascotProps): JSX.Element {
 
   return (
     <>
-      {renderers[currentName()]?.propElement() ? (
-        <box
-          position="absolute"
-          left={renderers[currentName()].getPropPosition() === "front" ? curX() - 4 : curX()}
-          top={renderers[currentName()].getPropPosition() === "front" ? curY() - 5 : curY()}
-          zIndex={zBoost() ? 9998 : 50}
-          onMouseDown={handleMouseDown}
-          onMouseDrag={handleMouseDrag}
-          onMouseUp={handleMouseUp}
-          onMouseDragEnd={handleMouseUp}
-        >
-          {renderers[currentName()].propElement()}
-        </box>
-      ) : null}
       {renderers[currentName()]?.element() ? (
         <box
           position="absolute"

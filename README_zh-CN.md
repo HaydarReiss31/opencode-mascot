@@ -6,12 +6,11 @@
 
 ## ✨ 特性
 
-- **单一吉祥物 Mochi**：11×5 等宽 Unicode 方块风格，单色 `#FFB38A`，包含 default / blink / happy / thinking / sleeping / scared 表情。
-- **忙碌打字笔记本**：监听 `session.status` 与 `session.execution.*`，会话忙碌时立刻拿起 11×4 笔记本敲键盘，空闲时收起。
-- **动画**：眨眼、呼吸、随机表情、走路、跳跃、自动睡觉、拖拽闪色与惊慌表情、散架重组、炸弹、边缘躲猫猫。
-- **道具**：typing-laptop、monitor、pad（16 帧小游戏）、box。
-- **Phase Machine 彩蛋**：忙碌持续 30 秒后随机触发，可在命令面板中开关。
-- **交互**：右键拖动移动，双击弹跳 + 开心表情；命令面板提供显示、彩蛋、走路三个开关。
+- **单一吉祥物 Mochi**：11×5 等宽 Unicode 方块风格，固定单一颜色 `#D97757`（类似 Claude Code 吉祥物的陶土橙），拖拽或忙碌时也不变色；包含 default / blink / happy / thinking / sleeping / scared 表情。
+- **忙碌打字笔记本**：监听 `session.status` 与 `session.execution.*`，并用 `session.status()` 每 500 ms 同步兜底；会话忙碌时原地拿起 11×4 笔记本敲键盘，空闲时收起，不会下坠或移位。
+- **动画**：眨眼、呼吸、随机表情、走路、跳跃、自动睡觉、拖拽惊慌表情、边缘躲猫猫。
+- **移除了自动触发的 pad/box/机箱/炸弹/散架彩蛋**，不再自行钻进平板或掉落。
+- **交互**：右键拖动移动，双击弹跳 + 开心表情；命令面板提供显示、走路两个开关。
 
 ## 📦 安装（OpenCode v2）
 

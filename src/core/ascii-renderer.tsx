@@ -3,7 +3,6 @@
 import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@opentui/solid";
 import type { MascotPack, MascotState, EffectTimerCtx, EffectRenderCtx, PropPack, PropPosition } from "./types";
-import { emitPropShow } from "./celebration-bus";
 import { getProp as getBuiltinProp } from "./prop-loader";
 import { log } from "./logger";
 import { mascotVisible, isSubagentActive } from "./mascot-state";
@@ -41,7 +40,6 @@ const DEFAULT_ANIM = {
 
 const WALK_PATH = [1, 2, 3, 4, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0];
 
-const FLASH_COLORS = ["#FF006E", "#FFBE0B", "#8338EC", "#3A86FF", "#FB5607", "#06FFA5", "#FF4081", "#00E5FF"];
 const DRAG_MSGS = ["ᶠᵃⁿᵍ!..", "ᵏᵃⁱ~..", "ᵇᵘᶠᵃⁿᵍ~..", "ʷᵒ~..", "ⁿⁱᵘ~..", "ᵃᵃ~.."];
 
 function getFrameLines(pack: MascotPack, frameName: string): string[] {
@@ -94,7 +92,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
   const [dragging, setDraggingSignal] = createSignal(false);
   const [celebrate, setCelebrate] = createSignal<{ text: string; count: number } | null>(null);
   const [versionMsg, setVersionMsg] = createSignal<string | null>(null);
-  const [flashColor, setFlashColor] = createSignal<string | null>(null);
   const [dragMsg, setDragMsg] = createSignal<string | null>(null);
   const [zzz, setZzz] = createSignal<string | null>(null);
   const [bomb, setBomb] = createSignal<{ fuse: string; count: string } | null>(null);
@@ -108,7 +105,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
   let propTimer: ReturnType<typeof setInterval> | null = null;
   let secondaryPropTimer: ReturnType<typeof setInterval> | null = null;
-  let flashTimer: ReturnType<typeof setInterval> | null = null;
   let dragMsgTimer: ReturnType<typeof setInterval> | null = null;
   let zzzTimer: ReturnType<typeof setInterval> | null = null;
   let scatterTimer: ReturnType<typeof setInterval> | null = null;
@@ -119,9 +115,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
   let versionTimer: ReturnType<typeof setTimeout> | null = null;
   let fallTimers: ReturnType<typeof setTimeout>[] = [];
 
-  const stopFlash = () => {
-    if (flashTimer) { clearInterval(flashTimer); flashTimer = null; }
-  };
   const stopDragMsg = () => {
     if (dragMsgTimer) { clearInterval(dragMsgTimer); dragMsgTimer = null; }
     setDragMsg(null);
@@ -159,7 +152,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
   };
 
   const stopAllAnimations = () => {
-    stopFlash();
     stopBounce();
     stopCelebrate();
     stopVersion();
@@ -167,17 +159,10 @@ export function createAnimatedRenderer(pack: MascotPack): {
   };
 
   let idleSleepTimeout: ReturnType<typeof setTimeout> | null = null;
-  let idlePadTimeout: ReturnType<typeof setTimeout> | null = null;
-  let idleBoxTimeout: ReturnType<typeof setTimeout> | null = null;
-  let lastBoxEvent = 0;
 
   const resetIdleSleep = () => {
     if (idleSleepTimeout) clearTimeout(idleSleepTimeout);
-    if (idlePadTimeout) clearTimeout(idlePadTimeout);
-    if (idleBoxTimeout) clearTimeout(idleBoxTimeout);
     idleSleepTimeout = null;
-    idlePadTimeout = null;
-    idleBoxTimeout = null;
     if (currentState() !== "idle") return;
     idleSleepTimeout = setTimeout(() => {
       if (currentState() === "idle") {
@@ -185,49 +170,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
         stopWalk();
       }
     }, anim.idleTimeout);
-
-    idlePadTimeout = setTimeout(async () => {
-      const { log } = await import("./logger");
-      log("DEBUG", `idlePadTimeout fired, state=${currentState()}, prop=${activeProp()?.name ?? "null"}`);
-      if (currentState() !== "idle") return;
-      if (activeProp()) return;
-      if (Math.random() >= 0.4) {
-        log("DEBUG", "idle Pad skipped (70% miss)");
-        return;
-      }
-      const { getProp } = await import("./prop-loader");
-      const pad = getProp("pad");
-      if (!pad) return;
-      log("DEBUG", "idle Pad triggered!");
-      setProp(pad);
-      setCharacterHiddenSignal(true);
-      emitPropShow();
-      const duration = 10000 + Math.random() * 10000;
-      idlePadTimeout = setTimeout(() => {
-        setProp(null);
-        setCharacterHiddenSignal(false);
-      }, duration);
-    }, 30000);
-
-    idleBoxTimeout = setTimeout(async () => {
-      if (currentState() !== "idle") return;
-      if (activeProp()) return;
-      const now = Date.now();
-      if (now - lastBoxEvent < 60000) return;
-      if (Math.random() >= 0.05) return;
-      lastBoxEvent = now;
-      const { getProp } = await import("./prop-loader");
-      const box = getProp("box");
-      if (!box) return;
-      setProp(box);
-      setCharacterHiddenSignal(true);
-      emitPropShow();
-      idleBoxTimeout = setTimeout(() => {
-        setProp(null);
-        setCharacterHiddenSignal(false);
-        bounce();
-      }, 3000);
-    }, 60000);
   };
 
   resetIdleSleep();
@@ -332,13 +274,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     const delay = anim.walkMinDelay + Math.floor(Math.random() * (anim.walkMaxDelay - anim.walkMinDelay));
     return setTimeout(() => {
       if (currentState() === "idle" && !frameOverride() && walkStep === -1 && walkEnabled()) {
-        const boom = Math.random() < 0.1;
-        log("DEBUG", `walk callback: boom=${boom}`);
-        if (boom) {
-          explode();
-        } else {
-          startWalk();
-        }
+        startWalk();
       }
       if (currentState() !== "sleeping") {
         walkTimeout = scheduleNextWalk();
@@ -357,11 +293,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
         setJumpOffset(-2);
         setTimeout(() => setJumpOffset(-1), 1500);
         setTimeout(() => {
-          if (currentState() !== "idle") { setJumpOffset(0); return; }
           setJumpOffset(0);
-          if (Math.random() < 0.4) {
-            fallApart();
-          }
         }, 2000);
       }
       if (currentState() !== "sleeping") {
@@ -398,13 +330,8 @@ export function createAnimatedRenderer(pack: MascotPack): {
   resetIdleSleep();
 
   // ─── Performance guardrail ───
-  // 监控memoizedLines执行耗时，>100ms连续3次降级停flashTimer；连续5次<30ms恢复
-  // 性能优化必要注释：threshold非显然，降级策略影响用户体验需记录
   let perfSlowStreak = 0;
-  let perfFastStreak = 0;
-  let perfDegraded = false;
   const PERF_SLOW_MS = 100;
-  const PERF_FAST_MS = 30;
   const perfStart = Date.now();
 
   // 内存采样：每2秒记录heapUsed，卡死时日志有增长曲线
@@ -439,25 +366,11 @@ export function createAnimatedRenderer(pack: MascotPack): {
     const elapsed = Date.now() - t0;
     if (elapsed > PERF_SLOW_MS) {
       perfSlowStreak++;
-      perfFastStreak = 0;
-      if (perfSlowStreak >= 3 && !perfDegraded && (currentState() === "busy" || currentState() === "thinking")) {
-        perfDegraded = true;
-        log("WARN", `perf degraded: render=${elapsed}ms, stopping flashTimer`);
-        stopFlash();
+      if (perfSlowStreak === 3) {
+        log("WARN", `perf degraded: render=${elapsed}ms`);
       }
-    } else if (elapsed < PERF_FAST_MS) {
-      perfFastStreak++;
+    } else {
       perfSlowStreak = 0;
-      if (perfFastStreak >= 5 && perfDegraded) {
-        perfDegraded = false;
-        log("INFO", `perf recovered: render=${elapsed}ms`);
-        if (currentState() === "thinking" || currentState() === "busy") {
-          stopFlash();
-          flashTimer = setInterval(() => {
-            setFlashColor(FLASH_COLORS[Math.floor(Math.random() * FLASH_COLORS.length)]);
-          }, 250);
-        }
-      }
     }
   }, 1000);
 
@@ -465,7 +378,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
   // 单例设计：onCleanup不清持续timer（v0.8.3设计），跨重挂载保持
   // 只清一次性效果timer + session级动画timer
   onCleanup(() => {
-    stopFlash();
     stopDragMsg();
     stopBounce();
     stopCelebrate();
@@ -478,12 +390,9 @@ export function createAnimatedRenderer(pack: MascotPack): {
     stopWalk();
     if (zzzTimer) { clearInterval(zzzTimer); zzzTimer = null; }
     if (idleSleepTimeout) { clearTimeout(idleSleepTimeout); idleSleepTimeout = null; }
-    if (idlePadTimeout) { clearTimeout(idlePadTimeout); idlePadTimeout = null; }
-    if (idleBoxTimeout) { clearTimeout(idleBoxTimeout); idleBoxTimeout = null; }
   });
 
   const destroy = () => {
-    stopFlash();
     stopDragMsg();
     stopBounce();
     stopCelebrate();
@@ -496,8 +405,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     stopWalk();
     if (zzzTimer) { clearInterval(zzzTimer); zzzTimer = null; }
     if (idleSleepTimeout) { clearTimeout(idleSleepTimeout); idleSleepTimeout = null; }
-    if (idlePadTimeout) { clearTimeout(idlePadTimeout); idlePadTimeout = null; }
-    if (idleBoxTimeout) { clearTimeout(idleBoxTimeout); idleBoxTimeout = null; }
     if (blinkTimer) clearInterval(blinkTimer);
     if (expressionTimer) clearInterval(expressionTimer);
     if (breathTimer) clearInterval(breathTimer);
@@ -517,7 +424,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     currentState();
     dragging();
     celebrate();
-    flashColor();
     dragMsg();
     zzz();
     scatter();
@@ -569,19 +475,19 @@ export function createAnimatedRenderer(pack: MascotPack): {
 
     return (
       <box flexDirection="column" alignItems="flex-start" left={left} top={top}>
-        {cel ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={flashColor() ?? fg}>{cel.text}</text></box> : null}
-        {dm ? <box position="absolute" top={-1} left={0}><text selectable={false} fg="#FF4081">{dm}</text></box> : null}
-        {zzz() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={flashColor() ?? fg}>{zzz()}</text></box> : null}
-        {versionMsg() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={flashColor() ?? fg}>{versionMsg()}</text></box> : null}
+        {cel ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{cel.text}</text></box> : null}
+        {dm ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{dm}</text></box> : null}
+        {zzz() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{zzz()}</text></box> : null}
+        {versionMsg() ? <box position="absolute" top={-1} left={0}><text selectable={false} fg={fg}>{versionMsg()}</text></box> : null}
         {bomb() ? (
           <box position="absolute" top={-2} left={3}>
-            <text selectable={false} fg="#FF4444">{bomb()!.fuse}↘</text>
-            <text selectable={false} fg="#FF6666">{"  ◉"}</text>
-            {bomb()!.count ? <text selectable={false} fg="#FFAA00">{bomb()!.count}</text> : null}
+            <text selectable={false} fg={fg}>{bomb()!.fuse}↘</text>
+            <text selectable={false} fg={fg}>{"  ◉"}</text>
+            {bomb()!.count ? <text selectable={false} fg={fg}>{bomb()!.count}</text> : null}
           </box>
         ) : null}
         {lines.map((line: string, i: number) => (
-          <text selectable={false} fg={flashColor() ?? fg} left={sc?.[i]?.dx ?? 0} top={sc?.[i]?.dy ?? 0}>{line}</text>
+          <text selectable={false} fg={fg} left={sc?.[i]?.dx ?? 0} top={sc?.[i]?.dy ?? 0}>{line}</text>
         ))}
       </box>
     );
@@ -656,15 +562,7 @@ export function createAnimatedRenderer(pack: MascotPack): {
     }
 
     if (s === "thinking" || s === "busy") {
-      stopFlash();
       setZzz(null);
-      if (!perfDegraded) {
-        flashTimer = setInterval(() => {
-          setFlashColor(FLASH_COLORS[Math.floor(Math.random() * FLASH_COLORS.length)]);
-        }, 250);
-      }
-    } else {
-      stopFlash();
     }
 
     if (s === "sleeping") {
@@ -706,14 +604,9 @@ export function createAnimatedRenderer(pack: MascotPack): {
       dragMsgTimer = setInterval(() => {
         setDragMsg(DRAG_MSGS[Math.floor(Math.random() * DRAG_MSGS.length)]);
       }, 800);
-      stopFlash();
-      flashTimer = setInterval(() => {
-        setFlashColor(FLASH_COLORS[Math.floor(Math.random() * FLASH_COLORS.length)]);
-      }, 100);
     } else {
       setJumpOffset(0);
       stopDragMsg();
-      stopFlash();
     }
   };
 
@@ -754,9 +647,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
     bounceTimers.push(setTimeout(() => {
       setJumpOffset(0);
       bounceTimers = [];
-      if (currentState() === "idle" && Math.random() < 0.5) {
-        fallApart();
-      }
     }, 450));
   };
 
@@ -840,13 +730,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
           clearInterval(fuseTimer);
           setBomb(null);
           setFrameOverride(null);
-          const explosionColors = ["#FF0000", "#FF6600", "#FFCC00"];
-          let expColorIdx = 0;
-          setFlashColor(explosionColors[0]);
-          const expColorTimer = setInterval(() => {
-            expColorIdx++;
-            setFlashColor(explosionColors[expColorIdx % explosionColors.length]);
-          }, 100);
           const lineCount = getFrameLines(pack, "default").length;
           const offsets = Array.from({ length: lineCount }, () => ({
             dx: Math.floor((Math.random() - 0.5) * 30),
@@ -855,8 +738,6 @@ export function createAnimatedRenderer(pack: MascotPack): {
           setScatter(offsets);
           setCelebrate({ text: "ᵇᵒᵒᵐ~💥", count: 0 });
           explodeTimer = setTimeout(() => {
-            clearInterval(expColorTimer);
-            setFlashColor(null);
             setCelebrate(null);
             scatterIn();
           }, 1200);

@@ -78,7 +78,7 @@ export const mochiPack: MascotPack = {
   frames,
 
   colors: {
-    defaultFg: "#FFB38A",
+    defaultFg: "#D97757",
   },
 
   animations: {

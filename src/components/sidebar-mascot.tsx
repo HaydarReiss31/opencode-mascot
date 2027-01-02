@@ -5,10 +5,10 @@ import type { JSX } from "@opentui/solid";
 import type { Plugin } from "@opencode/plugin/tui";
 import type { MascotPack } from "../core/types";
 import { createAnimatedRenderer } from "../core/ascii-renderer";
-import { onCelebrate, onVersion, onScatter, onPropShow } from "../core/celebration-bus";
+import { onCelebrate, onVersion, onScatter } from "../core/celebration-bus";
 import { getProp } from "../core/prop-loader";
 import { log } from "../core/logger";
-import { mascotVisible, phaseMachineOn, globalCurrentName, setGlobalCurrentName, forceSidebarRebuild, setForceSidebarRebuild, setSubagentActive, isSubagentActive } from "../core/mascot-state";
+import { mascotVisible, globalCurrentName, setGlobalCurrentName } from "../core/mascot-state";
 
 interface SidebarMascotProps {
   mascots: Record<string, MascotPack>;
@@ -23,7 +23,6 @@ interface SidebarMascotProps {
 }
 
 const MASCOT_WIDTH = 10;
-const EASTER_EGG_DELAY_MS = 30000;
 const PEEK = 2;
 const PEEK_INTERVAL = 1200;
 const EDGE_THRESHOLD = 3;
@@ -31,13 +30,79 @@ const EDGE_THRESHOLD = 3;
 let singletonRenderers: Record<string, ReturnType<typeof createAnimatedRenderer>> | null = null;
 let singletonListener = false;
 let singletonUnsubs: (() => void)[] = [];
+let singletonPollTimer: ReturnType<typeof setInterval> | null = null;
+let singletonData: Plugin.Context["data"] | null = null;
 
-// resetSingletonRenderers: dispose 旧 renderer（signal/computation 绑在旧 createRoot scope）
-// toggle on dispose+recreate createRoot 时必须调用，否则新 SidebarMascot 复用旧 renderer
-// → 旧 renderer.element() 的 reactive 断裂 → native 节点孤儿 → 不显示
+let activeSessionId: string | null = null;
+let lastBusySessionId: string | null = null;
+let currentSessionStatus: "idle" | "busy" = "idle";
+let globalScattered = false;
+
+const [globalPosX, setGlobalPosX] = createSignal(20);
+const [globalPosY, setGlobalPosY] = createSignal(2);
+const [globalZBoost, setGlobalZBoost] = createSignal(false);
+
+let globalLastUserX: number | null = null;
+let globalLastUserY: number | null = null;
+
+const handleSessionStatus = (sessionId: string | null, statusType: "busy" | "retry" | "idle") => {
+  log("DEBUG", `session.status: sessionId=${sessionId} statusType=${statusType}`);
+  const r = singletonRenderers?.[globalCurrentName()];
+  if (!r) return;
+
+  if (statusType === "busy" || statusType === "retry") {
+    currentSessionStatus = "busy";
+    r.setBusyTypingSuppressed(false);
+    r.setState("busy");
+    const laptop = getProp("typing-laptop");
+    if (laptop && r.getProp()?.name !== "typing-laptop") {
+      r.setProp(laptop);
+    }
+    lastBusySessionId = sessionId;
+  } else {
+    currentSessionStatus = "idle";
+    const wasHappy = r.getState() === "happy";
+    if (!wasHappy) r.setState("idle");
+    lastBusySessionId = null;
+    r.setBusyTypingSuppressed(false);
+    r.setProp(null);
+    r.setSecondaryProp(null);
+    r.setCharacterHidden(false);
+  }
+};
+
+const handleSessionLifecycle = (
+  sessionId: string | null,
+  statusType: "busy" | "retry" | "idle",
+  celebrate = false,
+) => {
+  if (sessionId !== null) {
+    if (activeSessionId === null) {
+      activeSessionId = sessionId;
+    } else if (sessionId !== activeSessionId) {
+      // Child / background session activity must not affect the mascot.
+      return;
+    }
+  }
+
+  handleSessionStatus(sessionId, statusType);
+
+  if (celebrate && statusType === "idle") {
+    const r = singletonRenderers?.[globalCurrentName()];
+    if (!r) return;
+    r.setState("happy");
+    setTimeout(() => {
+      const rr = singletonRenderers?.[globalCurrentName()];
+      if (rr && rr.getState() === "happy") rr.setState("idle");
+    }, 3000);
+  }
+};
+
 export const resetSingletonRenderers = () => {
-  stopPhaseMachine();
-  stopBusyPacing();
+  if (singletonPollTimer) {
+    clearInterval(singletonPollTimer);
+    singletonPollTimer = null;
+  }
   if (singletonRenderers) {
     for (const name in singletonRenderers) {
       try { singletonRenderers[name].destroy(); } catch {}
@@ -49,9 +114,9 @@ export const resetSingletonRenderers = () => {
   }
   singletonUnsubs = [];
   singletonListener = false;
+  singletonData = null;
+  activeSessionId = null;
   lastBusySessionId = null;
-  mainSessionId = null;
-  childSessionIds.clear();
   currentSessionStatus = "idle";
   globalScattered = false;
 };
@@ -62,277 +127,12 @@ export const toggleMascotWalk = (): boolean => {
   r.toggleWalk();
   return true;
 };
-const [globalPosX, setGlobalPosX] = createSignal(20);
-const [globalPosY, setGlobalPosY] = createSignal(2);
-const [globalPacingX, setGlobalPacingX] = createSignal(0);
-const [globalZBoost, setGlobalZBoost] = createSignal(false);
-const [globalOnMachine, setGlobalOnMachine] = createSignal(false);
-const [globalRopeVisible, setGlobalRopeVisible] = createSignal(false);
-const [globalPowerLineVisible, setGlobalPowerLineVisible] = createSignal(false);
-const [globalSparkVisible, setGlobalSparkVisible] = createSignal(false);
-const [globalFlyOffset, setGlobalFlyOffset] = createSignal(0);
-const [globalDiving, setGlobalDiving] = createSignal(false);
-const [globalPadVisible, setGlobalPadVisible] = createSignal(false);
-const [globalPadOffsetX, setGlobalPadOffsetX] = createSignal(0);
-const [globalPadFrameIdx, setGlobalPadFrameIdx] = createSignal(0);
-const [globalVibeVisible, setGlobalVibeVisible] = createSignal(false);
-const [globalVibeDots, setGlobalVibeDots] = createSignal(0);
-const [globalVibeColor, setGlobalVibeColor] = createSignal("#FF00FF");
-let globalJumping = false;
-let diveTimer: ReturnType<typeof setInterval> | null = null;
-let padSlideTimer: ReturnType<typeof setInterval> | null = null;
-let padFrameTimer: ReturnType<typeof setInterval> | null = null;
-let vibeTimer: ReturnType<typeof setInterval> | null = null;
-let lastBusySessionId: string | null = null;
-let mainSessionId: string | null = null;
-const childSessionIds = new Set<string>();
-let currentSessionStatus: string = "idle";
-export const resetLastBusySessionId = () => { lastBusySessionId = null; };
 
-export const triggerEasterIfBusy = () => {
-  if (currentSessionStatus === "busy" && phaseMachineOn()) {
-    trackTimeout(() => triggerEasterEgg(), EASTER_EGG_DELAY_MS);
-  }
+export const resetLastBusySessionId = () => {
+  lastBusySessionId = null;
 };
 
-export const resumeBusyState = () => {
-  if (currentSessionStatus === "busy") {
-    const r = singletonRenderers?.[globalCurrentName()];
-    if (r) {
-      r.setState("busy");
-      startBusyPacing();
-    }
-  }
-};
-let globalScattered = false;
-let globalLastUserY: number | null = null;
-let globalLastUserX: number | null = null;
-// toggle off 移屏（命令式）：createEffect 在 createRoot 隔离 scope 内不响应模块级 signal，
-// 由 tui.tsx handler 直接调。opentui 必响应 position 变化（小人靠 position 动）。
-// 不保存当前 position：phase 期间 position 被 enterPhase1 改到爬梯子位置(5,30)，
-// 保存后 toggle on 恢复 phase 残余位置 → 无 phase 上下文 → 不显示。
-// 只用 globalLastUserX/Y（用户拖拽位置）或默认值，showMascotPosition 同理。
-export const hideMascotPosition = () => {
-  setGlobalPosX(-1000);
-  setGlobalPosY(-1000);
-};
-export const showMascotPosition = () => {
-  const restoreX = globalLastUserX ?? 20;
-  const restoreY = globalLastUserY ?? 2;
-  log("DEBUG", `showMascotPosition: restore from user(${globalLastUserX},${globalLastUserY}) to (${restoreX},${restoreY})`);
-  setGlobalPosX(restoreX);
-  setGlobalPosY(restoreY);
-};
-
-// toggle on 位置恢复策略：
-// - busy: fallToWorkY 掉落到工作位置(5,30)
-// - idle: showMascotPosition 恢复拖拽位置或默认(20,2)
-//   - 无拖拽无pad: (20,2)默认 ✓
-//   - 拖拽过: globalLastUserX/Y 恢复拖拽位置 ✓
-//   - pad掉落: pad已清(stopPhaseMachine)，globalLastUserX/Y未改，恢复(20,2) ✓
-export const restoreMascotPosition = () => {
-  if (currentSessionStatus === "busy") {
-    fallToWorkY();
-  } else {
-    showMascotPosition();
-  }
-};
-let globalFallTimer: ReturnType<typeof setInterval> | null = null;
-
-export const fallToWorkY = () => {
-  const targetY = 30;
-  const targetX = 5;
-  const startY = globalPosY();
-  const startX = globalPosX();
-  const needMove = Math.abs(startY - targetY) >= 2 || Math.abs(startX - targetX) >= 2;
-  if (!needMove) return;
-  const startTime = Date.now();
-  const duration = 500;
-  if (globalFallTimer) clearInterval(globalFallTimer);
-  globalFallTimer = setInterval(() => {
-    const elapsed = Date.now() - startTime;
-    const t = Math.min(elapsed / duration, 1);
-    const eased = t * t;
-    setGlobalPosY(Math.round(startY + (targetY - startY) * eased));
-    setGlobalPosX(Math.round(startX + (targetX - startX) * eased));
-    if (t >= 1) {
-      if (globalFallTimer) { clearInterval(globalFallTimer); globalFallTimer = null; }
-    }
-  }, 50);
-};
-
-let busyPacingTimer: ReturnType<typeof setInterval> | null = null;
-
-const startBusyPacing = () => {
-  if (busyPacingTimer) clearInterval(busyPacingTimer);
-  let step = 0;
-  let direction = 1;
-  let phaseTimer = 0;
-  let walking = true;
-  busyPacingTimer = setInterval(() => {
-    if (isSubagentActive()) return;
-    const prop = singletonRenderers?.[globalCurrentName()]?.getProp();
-    if (prop && (prop.position === "front" || prop.position === "hold")) {
-      setGlobalPacingX(0);
-      return;
-    }
-    phaseTimer += 100;
-    if (walking) {
-      if (phaseTimer >= 3000) {
-        walking = false;
-        phaseTimer = 0;
-        setGlobalPacingX(0);
-        return;
-      }
-      step += direction;
-      if (Math.abs(step) >= 3) direction *= -1;
-      setGlobalPacingX(step);
-    } else {
-      if (phaseTimer >= 2000) {
-        walking = true;
-        phaseTimer = 0;
-        step = 0;
-        direction = Math.random() < 0.5 ? -1 : 1;
-      }
-    }
-  }, 100);
-};
-
-const stopBusyPacing = () => {
-  if (busyPacingTimer) { clearInterval(busyPacingTimer); busyPacingTimer = null; }
-  setGlobalPacingX(0);
-};
-
-let currentPhase: 0 | 1 | 2 | 3 = 0;
-let phaseMode: "p1p2" | "p3" | "bomb" | "none" = "none";
-export const getCurrentPhase = () => currentPhase;
-export const getPhaseMode = () => phaseMode;
-let phaseSessionId = 0;
-let phaseTimer: ReturnType<typeof setTimeout> | null = null;
-let flyTimer: ReturnType<typeof setInterval> | null = null;
-let fallTimer: ReturnType<typeof setInterval> | null = null;
-let swayTimer: ReturnType<typeof setInterval> | null = null;
-
-let pendingPhaseTimeouts: ReturnType<typeof setTimeout>[] = [];
-
-const trackTimeout = (fn: () => void, delay: number): ReturnType<typeof setTimeout> => {
-  const id = setTimeout(() => {
-    pendingPhaseTimeouts = pendingPhaseTimeouts.filter(t => t !== id);
-    fn();
-  }, delay);
-  pendingPhaseTimeouts.push(id);
-  return id;
-};
-
-const clearAllPhaseTimeouts = () => {
-  pendingPhaseTimeouts.forEach((t) => { clearTimeout(t); });
-  pendingPhaseTimeouts = [];
-};
-
-const stopDive = () => {
-  if (diveTimer) { clearInterval(diveTimer); diveTimer = null; }
-  setGlobalDiving(false);
-};
-
-const stopPadSlide = () => {
-  if (padSlideTimer) { clearInterval(padSlideTimer); padSlideTimer = null; }
-  if (padFrameTimer) { clearInterval(padFrameTimer); padFrameTimer = null; }
-  setGlobalPadVisible(false);
-  setGlobalPadOffsetX(0);
-  singletonRenderers?.[globalCurrentName()]?.setExtra("peekingPad", false);
-};
-
-const stopVibe = () => {
-  if (vibeTimer) { clearInterval(vibeTimer); vibeTimer = null; }
-  setGlobalVibeVisible(false);
-  setGlobalVibeDots(0);
-};
-
-const VIBE_COLORS = ["#FF00FF", "#00FFFF", "#FFFF00", "#00FF00", "#FF6600", "#FF0066"];
-
-const startVibeCoding = (sid: number) => {
-  if (vibeTimer) { clearInterval(vibeTimer); vibeTimer = null; }
-  setGlobalVibeVisible(true);
-  setGlobalVibeDots(0);
-  setGlobalVibeColor(VIBE_COLORS[0]);
-  let tick = 0;
-  let colorIdx = 0;
-  vibeTimer = setInterval(() => {
-    if (sid !== phaseSessionId) { stopVibe(); return; }
-    tick = (tick + 1) % 3;
-    setGlobalVibeDots(tick);
-    colorIdx = (colorIdx + 1) % VIBE_COLORS.length;
-    setGlobalVibeColor(VIBE_COLORS[colorIdx]);
-  }, 300);
-};
-
-const startPadSlideIn = (sid: number, onDone: () => void) => {
-  if (padSlideTimer) { clearInterval(padSlideTimer); padSlideTimer = null; }
-  if (padFrameTimer) { clearInterval(padFrameTimer); padFrameTimer = null; }
-  setGlobalPadVisible(true);
-  const hidden = -18;
-  setGlobalPadOffsetX(hidden);
-  setGlobalPacingX(0);
-  singletonRenderers?.[globalCurrentName()]?.setExtra("peekingPad", true);
-  const peekSteps = [-8, hidden, -4, 0];
-  const pacingSteps = [-2, -3, -4, -5];
-  let i = 0;
-  padSlideTimer = setInterval(() => {
-    if (sid !== phaseSessionId) { stopPadSlide(); return; }
-    setGlobalPadOffsetX(peekSteps[i]);
-    setGlobalPacingX(pacingSteps[i]);
-    i++;
-    if (i >= peekSteps.length) {
-      if (padSlideTimer) { clearInterval(padSlideTimer); padSlideTimer = null; }
-      setGlobalPacingX(0);
-      singletonRenderers?.[globalCurrentName()]?.setExtra("peekingPad", false);
-      const pad = getProp("pad");
-      if (pad && Array.isArray(pad.frames[0])) {
-        const total = (pad.frames as string[][]).length;
-        padFrameTimer = setInterval(() => {
-          if (sid !== phaseSessionId) { if (padFrameTimer) { clearInterval(padFrameTimer); padFrameTimer = null; } return; }
-          setGlobalPadFrameIdx((idx) => (idx + 1) % total);
-        }, pad.frameInterval ?? 1000);
-      }
-      onDone();
-    }
-  }, 300);
-};
-
-const startPadSlideOut = (sid: number, onDone: () => void) => {
-  const start = Date.now();
-  const duration = 600;
-  const startX = globalPadOffsetX();
-  const targetX = -20;
-  if (padFrameTimer) { clearInterval(padFrameTimer); padFrameTimer = null; }
-  padSlideTimer = setInterval(() => {
-    if (sid !== phaseSessionId) { stopPadSlide(); return; }
-    const t = Math.min((Date.now() - start) / duration, 1);
-    const eased = t * t; // easeInQuad
-    setGlobalPadOffsetX(Math.round(startX + (targetX - startX) * eased));
-    if (t >= 1) {
-      stopPadSlide();
-      onDone();
-    }
-  }, 50);
-};
-
-export const stopPhaseMachine = () => {
-  phaseSessionId++; // invalidate all in-flight callbacks
-  log("INFO", `stopPhaseMachine called: currentPhase=${currentPhase} phaseMode=${phaseMode} currentName=${globalCurrentName()}`);
-  clearAllPhaseTimeouts();
-  if (phaseTimer) { clearTimeout(phaseTimer); phaseTimer = null; }
-  stopFlyAnimation();
-  stopDive();
-  stopPadSlide();
-  stopVibe();
-  stopBusyPacing();
-  if (globalFallTimer) { clearInterval(globalFallTimer); globalFallTimer = null; }
-  setGlobalRopeVisible(false);
-  setGlobalPowerLineVisible(false);
-  setGlobalSparkVisible(false);
-  setGlobalFlyOffset(0);
-  setGlobalOnMachine(false);
+export const stopMascotEffects = () => {
   const r = singletonRenderers?.[globalCurrentName()];
   if (r) {
     r.setBusyTypingSuppressed(false);
@@ -341,312 +141,35 @@ export const stopPhaseMachine = () => {
     r.setCharacterHidden(false);
     r.stopAllAnimTimers();
   }
-  for (const name in singletonRenderers) {
-    if (name !== globalCurrentName()) {
-      singletonRenderers[name].setBusyTypingSuppressed(false);
-      singletonRenderers[name].stopAllAnimTimers();
-    }
-  }
-  currentPhase = 0;
-  phaseMode = "none";
-  globalJumping = false;
 };
 
-const stopFlyAnimation = () => {
-  if (flyTimer) { clearInterval(flyTimer); flyTimer = null; }
-  if (fallTimer) { clearInterval(fallTimer); fallTimer = null; }
-  if (swayTimer) { clearInterval(swayTimer); swayTimer = null; }
-};
-
-const startFlySequence = (sid: number, onFallStart: () => void, onComplete: () => void) => {
-  stopFlyAnimation();
-  setGlobalRopeVisible(true);
-  setGlobalFlyOffset(0);
-  const targetY = -28;
-  const flyDuration = 5000;
-  const flyStart = Date.now();
-  flyTimer = setInterval(() => {
-    if (sid !== phaseSessionId) { if (flyTimer) { clearInterval(flyTimer); flyTimer = null; } return; }
-    const t = Math.min((Date.now() - flyStart) / flyDuration, 1);
-    const base = targetY * t;
-    const wobble = Math.sin(t * Math.PI * 6) * 2 * (1 - t);
-    setGlobalFlyOffset(Math.round(base + wobble));
-    if (t >= 1) {
-      if (flyTimer) { clearInterval(flyTimer); flyTimer = null; }
-      trackTimeout(() => {
-        if (sid !== phaseSessionId) return;
-        onFallStart();
-        const fallStart = Date.now();
-        const fallDuration = 800;
-        fallTimer = setInterval(() => {
-          if (sid !== phaseSessionId) { if (fallTimer) { clearInterval(fallTimer); fallTimer = null; } return; }
-          const ft = Math.min((Date.now() - fallStart) / fallDuration, 1);
-          const eased = ft * ft;
-          setGlobalFlyOffset(Math.round(targetY * (1 - eased)));
-          if (ft >= 1) {
-            if (fallTimer) { clearInterval(fallTimer); fallTimer = null; }
-            setGlobalFlyOffset(0);
-            setGlobalRopeVisible(false);
-            if (swayTimer) { clearInterval(swayTimer); swayTimer = null; }
-            onComplete();
-          }
-        }, 50);
-      }, 1000);
-    }
-  }, 50);
-};
-
-const startDiveSequence = (sid: number, onDone: () => void) => {
-  if (diveTimer) { clearInterval(diveTimer); diveTimer = null; }
-  setGlobalDiving(true);
-  const diveStart = Date.now();
-  const diveDuration = 500;
-  const startY = globalPosY();
-  const sinkY = 3; // sink 3 rows down into machine
-  diveTimer = setInterval(() => {
-    if (sid !== phaseSessionId) { stopDive(); return; }
-    const t = Math.min((Date.now() - diveStart) / diveDuration, 1);
-    setGlobalPosY(Math.round(startY + sinkY * t));
-    if (t >= 1) {
-      stopDive();
-      onDone();
-    }
-  }, 50);
-};
-
-export const enterPhase1 = () => {
-  if (globalJumping) return;
-  const sid = phaseSessionId;
-  currentPhase = 1;
-  setGlobalPosY(30);
-  log("DEBUG", `enterPhase${currentPhase} sid=${sid} mascotVisible=${mascotVisible()} phaseMachineOn=${phaseMachineOn()} currentName=${globalCurrentName()}`);
-  const r = singletonRenderers?.[globalCurrentName()];
-  if (!r) { currentPhase = 0; return; }
-  stopBusyPacing();
-  globalJumping = true;
-  const pcCase = getProp("pc-case");
-  if (!pcCase) { globalJumping = false; currentPhase = 0; return; }
-  r.setProp(pcCase);
-  r.setSecondaryProp(null);
-  r.setCharacterHidden(false);
-  setGlobalOnMachine(false);
-  setGlobalPowerLineVisible(true);
-  r.bounceSafe();
-  trackTimeout(() => { if (sid !== phaseSessionId) return; setGlobalOnMachine(true); }, 450);
-  trackTimeout(() => {
-    if (sid !== phaseSessionId) { log("DEBUG", `enterPhase1: mid aborted sid=${sid}`); return; }
-    globalJumping = false;
-    startBusyPacing();
-    trackTimeout(() => {
-      if (sid !== phaseSessionId) return;
-      stopBusyPacing();
-      startFlySequence(
-        sid,
-        () => {
-          const laptop = getProp("laptop");
-          const fr = singletonRenderers?.[globalCurrentName()];
-          if (laptop && fr) fr.setSecondaryProp(laptop);
-        },
-        () => {
-          startDiveSequence(sid, () => {
-            const fr = singletonRenderers?.[globalCurrentName()];
-            if (fr) fr.setCharacterHidden(true);
-            setGlobalPosY(30); // reset Y for next cycle
-            enterPhase2();
-          });
-        }
-      );
-    }, 2000);
-  }, 950);
-};
-
-export const enterPhase2 = () => {
-  currentPhase = 2;
-  const sid = phaseSessionId;
-  log("DEBUG", `enterPhase${currentPhase} sid=${sid} mascotVisible=${mascotVisible()} phaseMachineOn=${phaseMachineOn()}`);
-  const r = singletonRenderers?.[globalCurrentName()];
-  if (!r) { log("ERROR", `enterPhase2: no renderer for ${globalCurrentName()}`); return; }
-  const pcCase = getProp("pc-case");
-  if (!pcCase) { log("ERROR", `enterPhase2: no pc-case prop`); return; }
-  log("DEBUG", `enterPhase2: setting prop pcCase on ${globalCurrentName()}, renderer state=${r.getState()}`);
-  r.setProp(pcCase);
-  const laptop = getProp("laptop");
-  if (laptop) r.setSecondaryProp(laptop);
-  log("DEBUG", `enterPhase2: mainProp=${r.getProp()?.name}, propPos=${r.getPropPosition()}`);
-  setGlobalOnMachine(false);
-  r.setCharacterHidden(false);
-  startVibeCoding(sid);
-  phaseTimer = trackTimeout(() => {
-    if (sid !== phaseSessionId) return;
-    startBlackoutSequence(sid);
-  }, 45000);
-};
-
-export const enterPhase3 = () => {
-  currentPhase = 3;
-  const sid = phaseSessionId;
-  log("DEBUG", `enterPhase${currentPhase} sid=${sid}`);
+export const resumeBusyState = () => {
+  if (currentSessionStatus !== "busy") return;
   const r = singletonRenderers?.[globalCurrentName()];
   if (!r) return;
-  r.setCharacterHidden(false);
-  setGlobalOnMachine(false);
-  trackTimeout(() => {
-    if (sid !== phaseSessionId) return;
-    startPadSlideIn(sid, () => {
-      log("DEBUG", `phase3 pad slid in sid=${sid}`);
-      r.setCharacterHidden(true);
-      phaseTimer = trackTimeout(() => {
-        if (sid !== phaseSessionId) return;
-        startPadSlideOut(sid, () => {
-          if (sid !== phaseSessionId) return;
-          // P3 独立 pad 彩蛋：动画结束直接恢复 busy，不调 blackout
-          // 动态读当前形象 renderer（pad 期间可能双击切形象，r 闭包过期）
-          const cur = singletonRenderers?.[globalCurrentName()];
-          if (cur) {
-            cur.setBusyTypingSuppressed(false);
-            cur.setProp(null);
-            cur.setSecondaryProp(null);
-            cur.setCharacterHidden(false);
-          }
-          setGlobalPosY(Math.max(10, globalPosY() - 10));
-          fallToWorkY();
-          currentPhase = 0;
-          phaseMode = "none";
-          if (cur) {
-            cur.setState("busy");
-          }
-          startBusyPacing();
-          log("DEBUG", `phase3 pad done sid=${sid}, resume busy on ${globalCurrentName()}`);
-        });
-      }, 30000);
-    });
-  }, 800);
+  r.setBusyTypingSuppressed(false);
+  r.setState("busy");
+  const laptop = getProp("typing-laptop");
+  if (laptop && r.getProp()?.name !== "typing-laptop") r.setProp(laptop);
 };
 
-const startBlackoutSequence = (sid: number) => {
-  log("DEBUG", `blackout start sid=${sid} mode=${phaseMode}`);
-  stopBusyPacing();
-  stopVibe();
-  const flickerCount = 6 + Math.floor(Math.random() * 3); // 6-8 flickers（延长，看清断电过程）
-  let flicker = 0;
-  const doFlicker = () => {
-    if (sid !== phaseSessionId) return;
-    if (flicker >= flickerCount) {
-      // stage 2: sparks（延长火花展示）
-      setGlobalPowerLineVisible(true);
-      setGlobalSparkVisible(true);
-      log("DEBUG", `blackout sparks sid=${sid}`);
-      trackTimeout(() => {
-        if (sid !== phaseSessionId) return;
-        // stage 3: 黑屏闪两下（显示器+机箱切黑屏 prop 闪 2 次）
-        const pcCaseBlack = getProp("pc-case-black");
-        const laptopBlack = getProp("laptop-black");
-        const r0 = singletonRenderers?.[globalCurrentName()];
-        if (r0 && pcCaseBlack && laptopBlack) {
-          let blinkCount = 0;
-          const blinkBlack = () => {
-            if (sid !== phaseSessionId) return;
-            if (blinkCount >= 4) {
-              // stage 4: 完全消失
-              finishBlackout(sid);
-              return;
-            }
-            const isBlack = blinkCount % 2 === 0;
-            r0.setProp(isBlack ? pcCaseBlack : getProp("pc-case") ?? pcCaseBlack);
-            r0.setSecondaryProp(isBlack ? laptopBlack : getProp("laptop") ?? laptopBlack);
-            blinkCount++;
-            trackTimeout(blinkBlack, 200);
-          };
-          blinkBlack();
-        } else {
-          finishBlackout(sid);
-        }
-      }, 1200);
-      return;
-    }
-    flicker++;
-    setGlobalPowerLineVisible(flicker % 2 === 1);
-    trackTimeout(doFlicker, 300 + Math.floor(Math.random() * 200));
-  };
-  doFlicker();
+export const hideMascotPosition = () => {
+  globalLastUserX = globalLastUserX ?? globalPosX();
+  globalLastUserY = globalLastUserY ?? globalPosY();
+  setGlobalPosX(-1000);
+  setGlobalPosY(-1000);
 };
 
-const finishBlackout = (sid: number) => {
-  if (sid !== phaseSessionId) return;
-  setGlobalSparkVisible(false);
-  setGlobalPowerLineVisible(false);
-  setGlobalVibeVisible(false);
-  setGlobalRopeVisible(false);
-  setGlobalFlyOffset(0);
-  setGlobalOnMachine(false);
-  const r = singletonRenderers?.[globalCurrentName()];
-  if (r) {
-    r.setState("scared");
-    r.setProp(null);
-    r.setSecondaryProp(null);
-    trackTimeout(() => {
-      if (sid !== phaseSessionId) return;
-      const rr = singletonRenderers?.[globalCurrentName()];
-      if (rr) rr.setState("busy");
-    }, 3000);
-  }
-  currentPhase = 0;
-  phaseMode = "none";
-  log("DEBUG", `blackout complete sid=${sid}, mascot scared, resume busy in 3s`);
+export const showMascotPosition = () => {
+  const restoreX = globalLastUserX ?? 20;
+  const restoreY = globalLastUserY ?? 2;
+  log("DEBUG", `showMascotPosition: restore to (${restoreX},${restoreY})`);
+  setGlobalPosX(restoreX);
+  setGlobalPosY(restoreY);
 };
 
-let toggleCooldownUntil = 0;
-
-export const markToggleOnCooldown = (ms: number = 3000) => {
-  toggleCooldownUntil = Date.now() + ms;
-};
-
-const triggerEasterEgg = () => {
-  if (currentPhase > 0) return;
-  if (Date.now() < toggleCooldownUntil) {
-    log("DEBUG", `triggerEasterEgg skipped: toggle cooldown active`);
-    return;
-  }
-  if (!phaseMachineOn()) {
-    phaseMode = "none";
-    startBusyPacing();
-    return;
-  }
-  const rnd = Math.random();
-  if (rnd < 0.25) {
-    // P1+P2 连贯：梯子爬完→显示器掉落→罚站 vibe
-    phaseMode = "p1p2";
-    enterPhase1();
-  } else if (rnd < 0.45) {
-    // P3 单独：pad peek（期间隐藏手持笔记本）
-    phaseMode = "p3";
-    const r = singletonRenderers?.[globalCurrentName()];
-    if (!r) { phaseMode = "none"; return; }
-    r.setBusyTypingSuppressed(true);
-    r.setProp(null);
-    r.setSecondaryProp(null);
-    r.setCharacterHidden(false);
-    setGlobalOnMachine(false);
-    enterPhase3();
-  } else if (rnd < 0.55) {
-    // 炸弹 scatter（爆炸期间隐藏手持笔记本）
-    phaseMode = "bomb";
-    const r = singletonRenderers?.[globalCurrentName()];
-    r?.setBusyTypingSuppressed(true);
-    r?.setProp(null);
-    r?.scatterIn();
-    trackTimeout(() => {
-      if (phaseMode === "bomb") {
-        phaseMode = "none";
-        singletonRenderers?.[globalCurrentName()]?.setBusyTypingSuppressed(false);
-        startBusyPacing();
-      }
-    }, 1500);
-  } else {
-    // 无彩蛋：纯 busy
-    phaseMode = "none";
-    startBusyPacing();
-  }
+export const restoreMascotPosition = () => {
+  showMascotPosition();
 };
 
 export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
@@ -698,26 +221,22 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
     stopReturn();
   });
 
+  // Whenever the visible session changes (or the sidebar remounts), sync with
+  // the real session status from OpenCode's data store.
   createEffect(() => {
-    if (!phaseMachineOn()) {
-      stopPhaseMachine();
-      const r = renderers[currentName()];
-      if (r) {
-        r.setProp(null);
-        r.setSecondaryProp(null);
-        r.setCharacterHidden(false);
-      }
-      setGlobalRopeVisible(false);
-      setGlobalPowerLineVisible(false);
-      setGlobalPadVisible(false);
-      setGlobalVibeVisible(false);
-      setGlobalOnMachine(false);
-      log("DEBUG", "power off: Phase Machine stopped, props hidden");
+    const sid = props.sessionID;
+    if (!sid) return;
+    activeSessionId = sid;
+    let status: "idle" | "running" = "idle";
+    try {
+      status = props.api.data.session.status(sid);
+    } catch {}
+    if (status === "running") {
+      handleSessionStatus(sid, "busy");
+    } else if (currentSessionStatus !== "busy" || lastBusySessionId !== sid) {
+      handleSessionStatus(sid, "idle");
     }
   });
-
-
-
 
   const reactToPoke = () => {
     const r = renderers[currentName()];
@@ -794,93 +313,28 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
     }, 16);
   };
 
-  createEffect(() => {
-    if (props.sessionID) {
-      mainSessionId = props.sessionID;
-    }
-  });
-
   if (!singletonListener) {
     singletonListener = true;
+    singletonData = props.api.data;
 
-    const handleSessionStatus = (sessionId: string | null, statusType: "busy" | "retry" | "idle") => {
-      log("DEBUG", `session.status: sessionId=${sessionId} statusType=${statusType}`);
-      const r = singletonRenderers?.[globalCurrentName()];
-      if (!r) return;
-      if (statusType === "busy" || statusType === "retry") {
-        currentSessionStatus = "busy";
-        r.setState("busy");
-        if (sessionId !== lastBusySessionId) {
-          lastBusySessionId = sessionId;
-          stopPhaseMachine();
-          r.setProp(null);
-          r.setSecondaryProp(null);
-          r.setCharacterHidden(false);
-          setGlobalOnMachine(false);
-          fallToWorkY();
-          if (phaseMachineOn()) {
-            trackTimeout(() => triggerEasterEgg(), EASTER_EGG_DELAY_MS);
-          } else {
-            startBusyPacing();
-          }
+    // Safety net: even if an event is missed (hot reload, race at session
+    // switch, etc.) keep the busy/laptop state in sync with OpenCode.
+    if (!singletonPollTimer) {
+      singletonPollTimer = setInterval(() => {
+        if (!activeSessionId || !singletonData) return;
+        let status: "idle" | "running" = "idle";
+        try {
+          status = singletonData.session.status(activeSessionId);
+        } catch {
+          return;
         }
-      } else {
-        currentSessionStatus = "idle";
-        const wasHappy = r.getState() === "happy";
-        if (!wasHappy) r.setState("idle");
-        stopBusyPacing();
-        stopPhaseMachine();
-        lastBusySessionId = null;
-        setGlobalOnMachine(false);
-        singletonRenderers?.[globalCurrentName()]?.setSecondaryProp(null);
-        singletonRenderers?.[globalCurrentName()]?.setProp(null);
-        singletonRenderers?.[globalCurrentName()]?.setCharacterHidden(false);
-      }
-    };
-
-    const handleSessionLifecycle = (sessionId: string | null, statusType: "busy" | "retry" | "idle", celebrate = false) => {
-      if (mainSessionId === null && sessionId !== null) {
-        mainSessionId = sessionId;
-      }
-      const isChild = sessionId !== null && childSessionIds.has(sessionId);
-      if (sessionId !== null && mainSessionId !== null && (sessionId !== mainSessionId || isChild)) {
-        const active = statusType === "busy" || statusType === "retry";
-        setSubagentActive(active);
-        if (!active) {
-          setForceSidebarRebuild(forceSidebarRebuild() + 1);
-          log("INFO", "subagent ended, force sidebar rebuild");
+        if (status === "running") {
+          if (currentSessionStatus !== "busy") handleSessionStatus(activeSessionId, "busy");
+        } else if (currentSessionStatus === "busy") {
+          handleSessionStatus(activeSessionId, "idle");
         }
-        log("DEBUG", `subagent session ${sessionId} (child=${isChild}): active=${active}`);
-        return;
-      }
-      setSubagentActive(false);
-      handleSessionStatus(sessionId, statusType);
-      if (celebrate) {
-        singletonRenderers?.[globalCurrentName()]?.setState("happy");
-        setTimeout(() => {
-          const r = singletonRenderers?.[globalCurrentName()];
-          if (r && r.getState() === "happy") r.setState("idle");
-        }, 3000);
-      }
-    };
-
-    singletonUnsubs.push(props.api.data.on("session.created", (event) => {
-      const sessionId = event.data.sessionID ?? null;
-      const parentID = event.data.parentID ?? null;
-      if (sessionId && parentID) {
-        childSessionIds.add(sessionId);
-        log("DEBUG", `child session detected: ${sessionId} parent=${parentID}`);
-      } else if (sessionId && mainSessionId === null) {
-        mainSessionId = sessionId;
-      }
-    }));
-
-    singletonUnsubs.push(props.api.data.on("session.deleted", (event) => {
-      const sessionId = event.data.sessionID ?? null;
-      if (sessionId) {
-        childSessionIds.delete(sessionId);
-      }
-    }));
+      }, 500);
+    }
 
     singletonUnsubs.push(props.api.data.on("session.status", (event) => {
       const status = event.data.status;
@@ -924,10 +378,6 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
       if (globalScattered) return;
       globalScattered = true;
       singletonRenderers?.[globalCurrentName()]?.scatterIn();
-    }));
-
-    singletonUnsubs.push(onPropShow(() => {
-      fallToWorkY();
     }));
 
     globalScattered = true;
@@ -988,118 +438,49 @@ export function SidebarMascot(props: SidebarMascotProps): JSX.Element {
   return (
     <Show when={mascotVisible()} fallback={<></>}>
       <>
-        {globalRopeVisible() ? (
-          <box position="absolute" left={posX() + propOffset() + 4} top={0} zIndex={40} flexDirection="column" width={3}>
-            {Array.from({ length: Math.max(0, posY() - 4) }, (_, i) => (
-              <text selectable={false} fg="#FFD700">{i % 2 === 0 ? "├─┤" : "│ │"}</text>
-            ))}
+        {renderers[currentName()]?.propElement() ? (() => {
+          const isHold = renderers[currentName()].getPropPosition() === "hold";
+          return (
+            <box
+              position="absolute"
+              left={posX() + (isHold ? 0 : propOffset())}
+              top={posY() + (isHold ? 3 : 0)}
+              zIndex={globalZBoost() ? (isHold ? 10000 : 9998) : (isHold ? 105 : 50)}
+              onMouseDown={handleMouseDown}
+              onMouseDrag={handleMouseDrag}
+              onMouseUp={handleMouseUp}
+              onMouseDragEnd={handleMouseUp}
+            >
+              {renderers[currentName()].propElement()}
+            </box>
+          );
+        })() : null}
+        {!renderers[currentName()].getCharacterHidden() ? (
+          <box
+            position="absolute"
+            left={posX()}
+            top={posY()}
+            alignItems="center"
+            zIndex={globalZBoost() ? 9999 : 100}
+            flexDirection="column"
+            ref={(node: any) => {
+              if (node) {
+                setContainerWidth(node.width || 0);
+                if (node.onSizeChange !== undefined) {
+                  node.onSizeChange = () => {
+                    setContainerWidth(node.width || 0);
+                  };
+                }
+              }
+            }}
+            onMouseDown={handleMouseDown}
+            onMouseDrag={handleMouseDrag}
+            onMouseUp={handleMouseUp}
+            onMouseDragEnd={handleMouseUp}
+          >
+            {renderers[currentName()]?.element() ?? null}
           </box>
         ) : null}
-      {renderers[currentName()]?.propElement() ? (() => {
-        const isPad = renderers[currentName()]?.getProp()?.name === "pad";
-        const isHold = renderers[currentName()]?.getPropPosition() === "hold";
-        return (
-          <box
-            position="absolute"
-            left={posX() + globalPacingX() + (isPad ? -1 : isHold ? 0 : propOffset())}
-            top={posY() + (isPad ? -2 : isHold ? 3 : 0)}
-            zIndex={globalZBoost() ? (isHold ? 10000 : 9998) : (isPad ? 45 : isHold ? 105 : 50)}
-            onMouseDown={handleMouseDown}
-            onMouseDrag={handleMouseDrag}
-            onMouseUp={handleMouseUp}
-            onMouseDragEnd={handleMouseUp}
-          >
-            {renderers[currentName()].propElement()}
-          </box>
-        );
-      })() : null}
-      {globalPowerLineVisible() ? (() => {
-        const powerLineFg = props.mascots[currentName()]?.colors?.defaultFg || "#888888";
-        return (
-          <box position="absolute" left={posX() + propOffset() + 10} top={posY() + 4} zIndex={49}>
-            <text selectable={false} fg={powerLineFg}>{"━".repeat(80)}</text>
-          </box>
-        );
-      })() : null}
-      {globalSparkVisible() ? (
-        <box position="absolute" left={posX() + propOffset() + 10} top={posY() + 3} zIndex={51}>
-          <text selectable={false} fg="#FFFF00">⚡💥⚡</text>
-        </box>
-      ) : null}
-      {renderers[currentName()]?.secondaryPropElement() ? (
-        <box
-          position="absolute"
-          left={posX() + propOffset() - 3}
-          top={posY() - 5 + globalFlyOffset()}
-          zIndex={globalZBoost() ? 9998 : 50}
-        >
-          {renderers[currentName()].secondaryPropElement()}
-        </box>
-      ) : null}
-      {globalPadVisible() ? (() => {
-        const pad = getProp("pad");
-        if (!pad) return null;
-        const fg = props.mascots[currentName()]?.colors?.defaultFg || undefined;
-        const framesRaw = Array.isArray(pad.frames[0]) ? (pad.frames as string[][]) : [pad.frames as string[]];
-        const lines = framesRaw[globalPadFrameIdx() % framesRaw.length] ?? framesRaw[0];
-        return (
-          <box
-            position="absolute"
-            left={posX() + globalPadOffsetX() - 1}
-            top={posY() - 2}
-            zIndex={globalZBoost() ? 9998 : 45}
-            flexDirection="column"
-            onMouseDown={handleMouseDown}
-            onMouseDrag={handleMouseDrag}
-            onMouseUp={handleMouseUp}
-            onMouseDragEnd={handleMouseUp}
-          >
-            {lines.map((line: string) => (
-              <text selectable={false} fg={fg}>{line}</text>
-            ))}
-          </box>
-        );
-      })() : null}
-      {globalVibeVisible() ? (() => {
-        const dots = "·".repeat(globalVibeDots() + 1);
-        const pad = " ".repeat(Math.max(0, 3 - dots.length));
-        return (
-          <box
-            position="absolute"
-            left={posX() + propOffset() - 3}
-            top={posY() - 6}
-            zIndex={globalZBoost() ? 9999 : 60}
-          >
-            <text selectable={false} fg={globalVibeColor()}>{`ᵛⁱᵇᵉ ᶜᵒᵈⁱⁿᵍ ${dots}${pad}`}</text>
-          </box>
-        );
-      })() : null}
-      {renderers[currentName()].getPropPosition() !== "front" && !renderers[currentName()].getCharacterHidden() ? (
-        <box
-          position="absolute"
-          left={posX() + globalPacingX() + (globalOnMachine() ? propOffset() : 0)}
-          top={posY() - (globalOnMachine() ? 4 : 0) + globalFlyOffset()}
-          alignItems="center"
-        zIndex={globalZBoost() ? 9999 : (globalDiving() ? 40 : 100)}
-        flexDirection="column"
-        ref={(node: any) => {
-          if (node) {
-            setContainerWidth(node.width || 0);
-            if (node.onSizeChange !== undefined) {
-              node.onSizeChange = () => {
-                setContainerWidth(node.width || 0);
-              };
-            }
-          }
-        }}
-        onMouseDown={handleMouseDown}
-        onMouseDrag={handleMouseDrag}
-        onMouseUp={handleMouseUp}
-        onMouseDragEnd={handleMouseUp}
-      >
-        {renderers[currentName()]?.element() ?? null}
-      </box>
-      ) : null}
       </>
     </Show>
   );

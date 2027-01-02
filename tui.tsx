@@ -7,10 +7,9 @@ import { Show } from "solid-js"
 import { loadAllMascots } from "./src/core/mascot-loader"
 import {
   SidebarMascot,
-  stopPhaseMachine,
+  stopMascotEffects,
   restoreMascotPosition,
   resetLastBusySessionId,
-  triggerEasterIfBusy,
   resumeBusyState,
   resetSingletonRenderers,
   toggleMascotWalk,
@@ -25,8 +24,6 @@ import { emitVersion, emitScatter } from "./src/core/celebration-bus"
 import {
   mascotVisible,
   setMascotVisible,
-  phaseMachineOn,
-  setPhaseMachineOn,
   forceSidebarRebuild,
   setForceSidebarRebuild,
   isSubagentActive,
@@ -91,36 +88,17 @@ export default Plugin.define({
             log("INFO", `mascot.toggle -> ${next}`)
             if (!next) {
               setMascotVisible(false)
-              setPhaseMachineOn(false)
-              stopPhaseMachine()
+              stopMascotEffects()
               hideHomeMascotPosition()
             } else {
               setMascotVisible(true)
-              setPhaseMachineOn(true)
               showHomeMascotPosition()
               setForceSidebarRebuild(forceSidebarRebuild() + 1)
               resetLastBusySessionId()
               resumeBusyState()
               restoreMascotPosition()
-              setTimeout(() => triggerEasterIfBusy(), 1500)
             }
             context.ui.toast.show({ message: `Mascot ${next ? "ON" : "OFF"}` })
-          },
-        },
-        {
-          id: "mascot.easter",
-          title: "Mascot: Toggle easter eggs",
-          description: "Turn Phase Machine on/off",
-          palette: true,
-          run: () => {
-            const next = !phaseMachineOn()
-            setPhaseMachineOn(next)
-            if (!next) stopPhaseMachine()
-            else {
-              resetLastBusySessionId()
-              triggerEasterIfBusy()
-            }
-            context.ui.toast.show({ message: `Easter: ${next ? "ON" : "OFF"}` })
           },
         },
         {
